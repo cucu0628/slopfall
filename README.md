@@ -22,7 +22,7 @@ flutter build apk --release                 # Android
 Linux desktop builds need `clang cmake ninja-build pkg-config` and the GTK 3 development package (e.g. `sudo dnf install clang cmake ninja-build pkgconf-pkg-config gtk3-devel`).
 
 ## Hosting
-Every push to `main` runs `.github/workflows/deploy.yml`: it runs the tests, builds the web app and publishes `app/build/web` to GitHub Pages at **https://game.asked.hu/**. Tagging a release (`v1.2.0`) runs `release.yml`, which attaches Linux, Windows and Android builds to the GitHub release.
+Every push to `main` runs `.github/workflows/deploy.yml`: it runs the tests, builds the web app and publishes `app/build/web` to GitHub Pages at **https://asked.hu/slopfall/**. Tagging a release (`v1.2.0`) runs `release.yml`, which attaches Linux, Windows and Android builds to the GitHub release.
 
 The game used to be a TypeScript + Canvas 2D web app; that version is kept on the `legacy/typescript` branch. Saves carry over: on the same website the old save slot is picked up automatically, and exported save files can be imported on any platform.
 

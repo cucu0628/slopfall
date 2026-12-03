@@ -1,6 +1,6 @@
 # AGENT.md
 
-Guide for AI coding agents (and humans) working on **Nightfall Survivors**, a survivor roguelite (Vampire Survivors style) in Dart + Flutter for Linux, Windows, web and Android. Live at https://game.asked.hu/.
+Guide for AI coding agents (and humans) working on **Nightfall Survivors**, a survivor roguelite (Vampire Survivors style) in Dart + Flutter for Linux, Windows, web and Android. Live at https://asked.hu/slopfall/.
 
 ## Commands
 
@@ -122,5 +122,5 @@ When tuning, measure instead of guessing: write a throwaway test that builds a p
 
 ## Deployment and license
 
-- Every push to `main` runs `.github/workflows/deploy.yml` (tests → Flutter web build → GitHub Pages at game.asked.hu). Pull requests run `.github/workflows/ci.yml`. A `v*` tag runs `release.yml` (Linux, Windows and Android builds attached to a GitHub release).
+- Every push to `main` runs `.github/workflows/deploy.yml` (tests → Flutter web build → GitHub Pages at asked.hu/slopfall). Pull requests run `.github/workflows/ci.yml`. A `v*` tag runs `release.yml` (Linux, Windows and Android builds attached to a GitHub release).
 - The project is **all rights reserved** (see `LICENSE`). Keep the copyright notice in the menu, `main.dart` and the LICENSE intact. The bundled Noto fonts are under the SIL OFL (`app/assets/fonts/OFL.txt`).
