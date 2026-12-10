@@ -24,7 +24,10 @@ double abilityCooldown(Player p) => characterDefs[p.charId]!.ability.cd * p.stat
 
 void updateAbility(GameState s, Player p, InputCmd cmd, double dt) {
   p.abilityCd = math.max(0, p.abilityCd - dt);
+  final prevT = p.abilityT;
   p.abilityT = math.max(0, p.abilityT - dt);
+  // Blizzard pulses whenever the remaining time crosses a pulse boundary.
+  if (p.charId == 'snowman' && prevT > 0 && (prevT / blizzardPulse).ceil() != (p.abilityT / blizzardPulse).ceil()) _blizzardPulse(s, p);
   p.abilityMaxCd = abilityCooldown(p);
   if (!cmd.ability || p.abilityCd > 0) return;
   p.abilityCd = p.abilityMaxCd;
@@ -42,7 +45,26 @@ void updateAbility(GameState s, Player p, InputCmd cmd, double dt) {
       _overclock(s, p);
     case 'berserker':
       p.abilityT = abilityDuration(p);
+    case 'snowman':
+      p.abilityT = abilityDuration(p);
+      _blizzardPulse(s, p);
   }
+}
+
+/// Blizzard: a storm around the Snowman that hits and slows everything inside
+/// every [blizzardPulse] seconds while it lasts.
+const double blizzardPulse = 0.5;
+
+double blizzardRadius(Player p) => 220 * p.stats.area;
+
+void _blizzardPulse(GameState s, Player p) {
+  final r = blizzardRadius(p);
+  final dmg = 10 * abilityPower(s, p);
+  forEnemiesInCircle(p.x, p.y, r, (e) {
+    final dx = e.x - p.x, dy = e.y - p.y, d = or1(hypot(dx, dy));
+    damageEnemy(s, e, dmg, p, 'ability', dx / d, dy / d, 60);
+    slowEnemy(e, 0.75, blizzardPulse + 0.3);
+  });
 }
 
 void _shieldBash(GameState s, Player p) {

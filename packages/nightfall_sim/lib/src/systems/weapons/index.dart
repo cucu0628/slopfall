@@ -16,6 +16,7 @@ import 'orbs.dart';
 import 'sword.dart';
 import 'turret.dart';
 
+export 'frost.dart' show frostBurstRadius, frostChill, frostFreeze, frostShatterMul, isChilled, isIceBound;
 export 'minions.dart' show updateMinions;
 export 'projectiles.dart' show updateProjectiles;
 export 'shared.dart' show chainLightning;

@@ -12,7 +12,36 @@ String enemyColor(Enemy e) => enemyDefs[e.type]?.color ?? '#ffffff';
 
 void drawEnemy(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy) {
   drawEnemyBody(ctx, e, x, y, t, dx, dy);
+  if (e.slowT > 0 && e.slowAmt >= _chillShown) drawChill(ctx, x, y, e.radius, e.slowAmt >= 0.8);
   if (e.burnT > 0) drawFlames(ctx, x, y, e.radius, t);
+}
+
+/// Weaker slows (the holy aura) are not ice, so they get no frost overlay.
+const double _chillShown = 0.4;
+
+/// Frost on a chilled enemy (Frost Ring shards hit it harder); a solid ice
+/// shell when frozen by Absolute Zero.
+void drawChill(Ctx2D ctx, double x, double y, double r, bool frozen) {
+  ctx.fillStyle = frozen ? 'rgba(190,235,255,0.5)' : 'rgba(160,220,255,0.26)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 1.05, r * 1.05, 0, 0, tau);
+  ctx.fill();
+  if (frozen) {
+    ctx.strokeStyle = 'rgba(235,250,255,0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  for (final (sx, sy) in [(-0.45, -0.35), (0.4, -0.5), (0.25, 0.4)]) {
+    final px = x + sx * r, py = y + sy * r, s = r * 0.09 + 0.8;
+    ctx.moveTo(px, py - s * 2);
+    ctx.lineTo(px + s, py);
+    ctx.lineTo(px, py + s * 2);
+    ctx.lineTo(px - s, py);
+    ctx.closePath();
+  }
+  ctx.fill();
 }
 
 /// Little flickering flames on a burning enemy.

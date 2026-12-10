@@ -17,8 +17,13 @@ class CharSelect extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     // phones in landscape: a hero strip and one detail card instead of a grid
     if (Nf.compact(context) && width > 620) return _CompactCharSelect(onPick: onPick, onBack: onBack);
-    final cols = width > 960 ? 3 : (width > 620 ? 2 : 1);
-    final cardW = cols == 1 ? (width - Nf.s6).clamp(0.0, 460.0) : 300.0;
+    final n = characterIds.length;
+    final cols = width > 1140 ? 4 : (width > 960 ? 3 : (width > 620 ? 2 : 1));
+    // four slimmer cards where four full ones do not fit
+    final cardW = cols == 1 ? (width - Nf.s6).clamp(0.0, 460.0) : (cols == 4 && width <= 1320 ? 262.0 : 300.0);
+    // rows as even as possible, longer rows first (7 heroes: 4 + 3, or 3 + 2 + 2)
+    final rows = (n / cols).ceil();
+    final starts = [for (var r = 0; r <= rows; r++) r * (n ~/ rows) + (r < n % rows ? r : n % rows)];
     return ScreenLayer(
       children: [
         const ScreenTitle('Choose your hero'),
@@ -26,15 +31,15 @@ class CharSelect extends StatelessWidget {
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var r = 0; r < characterIds.length; r += cols) ...[
+            for (var r = 0; r < rows; r++) ...[
               if (r > 0) const SizedBox(height: Nf.s4),
               IntrinsicHeight(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = r; i < r + cols && i < characterIds.length; i++) ...[
-                      if (i > r) const SizedBox(width: Nf.s4),
+                    for (var i = starts[r]; i < starts[r + 1]; i++) ...[
+                      if (i > starts[r]) const SizedBox(width: Nf.s4),
                       SizedBox(width: cardW, child: _CharCard(characterIds[i], autofocus: i == 0, onPick: onPick)),
                     ],
                   ],

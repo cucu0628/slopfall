@@ -36,12 +36,15 @@ void updateZones(GameState s, double dt) {
         final dx = e.x - z.x, dy = e.y - z.y, d = or1(hypot(dx, dy));
         damageEnemy(s, e, z.dmg, owner, z.src, dx / d, dy / d, z.knock);
         if (z.burn > 0) ignite(e, owner.id, z.burn, meteorBurnTime);
+        if (z.slow > 0) slowEnemy(e, z.slow, 1.5);
       });
       if (z.kind == 'boom') {
         s.events.add(ExplodeEvent(z.x, z.y, z.r, '#ffb347'));
       } else if (z.kind == 'meteor') {
         s.events.add(ExplodeEvent(z.x, z.y, z.r, '#ff7a1a'));
         s.events.add(const ShakeEvent(12));
+      } else if (z.kind == 'iceburst') {
+        s.events.add(ExplodeEvent(z.x, z.y, z.r, '#bfeaff'));
       } else if (z.kind == 'rain') {
         s.events.add(ExplodeEvent(z.x, z.y, z.r * 0.6, '#b6ff7a'));
       }

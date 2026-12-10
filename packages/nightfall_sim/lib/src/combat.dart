@@ -197,6 +197,9 @@ void hurtPlayer(GameState s, Player p, double raw) {
   }
 }
 
+/// Snowman passive: slow applied to enemies touching him.
+const double snowmanChill = 0.4;
+
 void slowEnemy(Enemy e, double amount, double time) {
   if (e.boss) amount *= 0.4;
   if (amount >= e.slowAmt || e.slowT <= 0) e.slowAmt = amount;

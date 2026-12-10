@@ -143,6 +143,24 @@ const _defs = <CharacterDef>[
       upgrade: '+1s duration, +10% rage damage, -6% cooldown',
     ),
   ),
+  CharacterDef(
+    id: 'snowman',
+    name: 'Snowman',
+    title: 'The Frostbound',
+    color: '#eef6ff',
+    accent: '#7fd4ff',
+    hp: 150,
+    speed: 140,
+    weapon: 'frost',
+    passive: 'Enemies that touch you are chilled',
+    mods: {},
+    ability: AbilityDef(
+      name: 'Blizzard',
+      desc: 'A 6s snowstorm follows you, hitting everything around you and slowing it to a crawl.',
+      cd: 14,
+      upgrade: '+1s duration, +25% damage, -6% cooldown',
+    ),
+  ),
 ];
 
 final Map<String, CharacterDef> characterDefs = {for (final d in _defs) d.id: d};

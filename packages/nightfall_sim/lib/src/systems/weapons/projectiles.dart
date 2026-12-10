@@ -9,6 +9,7 @@ import '../../js.dart';
 import '../../spatial.dart';
 import '../../types.dart';
 import 'coins.dart';
+import 'frost.dart';
 import 'shared.dart';
 
 /// Mortar shell explosion: a one-shot area zone (radius stored in `data`).
@@ -108,7 +109,14 @@ void updateProjectiles(GameState s, double dt) {
         kx = dx / d;
         ky = dy / d;
       }
-      final killed = damageEnemy(s, e, pr.dmg, owner, pr.src, kx, ky, pr.knock);
+      var dmg = pr.dmg;
+      var frozen = false;
+      if (pr.src == 'frost') {
+        frozen = isIceBound(e);
+        if (isChilled(e)) dmg *= frostShatterMul;
+      }
+      final killed = damageEnemy(s, e, dmg, owner, pr.src, kx, ky, pr.knock);
+      if (killed && frozen && pr.kind == 'shard2') frostBurst(s, owner, pr, e);
       if (pr.slow > 0) slowEnemy(e, pr.slow, pr.slow > 0.8 ? 2 : 1.5);
       if (pr.hitRate > 0) {
         pr.hits[e.id] = s.time + pr.hitRate;
