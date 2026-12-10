@@ -101,6 +101,12 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
       await frames(tester, 20);
       await shot(tester, '${tag}_codex');
+      // the hero and weapon chapters, then back to the first page for the next size
+      for (final (tab, name) in [('HEROES', 'codex_hero'), ('ARSENAL', 'codex_weapon'), ('CREATURES', '')]) {
+        await tester.tap(find.text(tab), kind: kind);
+        await frames(tester, 20);
+        if (name.isNotEmpty) await shot(tester, '${tag}_$name');
+      }
       await tester.tap(find.text('BACK'), kind: kind, warnIfMissed: false);
       await frames(tester, 20);
       await tester.pumpWidget(const SizedBox());
