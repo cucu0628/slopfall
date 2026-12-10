@@ -124,6 +124,8 @@ class _GameShellState extends State<GameShell> {
   void _setScreen(Screen? s) {
     setState(() {
       _screen = s;
+      // the demo behind the codex is a still image (see GameView below): no need to simulate it
+      if (!_realRun) _session.paused = s == Screen.codex;
       if (s != Screen.menu) _saveMsg = null;
       final visible = s == null;
       if (visible != _touch.visible) {
@@ -382,7 +384,9 @@ class _GameShellState extends State<GameShell> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            GameView(session: _session, onPointerDown: _onPointerDown, frozen: _realRun && _screen != null),
+            // the codex covers nearly the whole screen: keep a still of the demo
+            // behind it instead of drawing the world every frame
+            GameView(session: _session, onPointerDown: _onPointerDown, frozen: (_realRun && _screen != null) || _screen == Screen.codex),
             if (_touch.active && _realRun)
               ValueListenableBuilder(
                 valueListenable: _cooldowns,
