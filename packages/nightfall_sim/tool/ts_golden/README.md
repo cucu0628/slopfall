@@ -19,3 +19,7 @@ node /tmp/golden/golden.ts > test/fixtures/ts_golden.json
 
 Once a gameplay change is made in Dart on purpose, the TypeScript history no
 longer applies: delete the fixture and this test instead of regenerating.
+
+The Frost Ring rework (Snowman update) changed gameplay on purpose: the
+scenarios it affects (`ranger`, `coop`, `boss10`–`boss30`, `abszero`, `coins`)
+were removed from the fixture; the rest still match the TypeScript game.

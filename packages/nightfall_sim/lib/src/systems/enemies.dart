@@ -51,7 +51,10 @@ void updateEnemies(GameState s, double dt) {
         if (p.dead) continue;
         final rr = e.radius + p.radius;
         final ex = p.x - e.x, ey = p.y - e.y;
-        if (ex * ex + ey * ey < rr * rr) hurtPlayer(s, p, e.dmg);
+        if (ex * ex + ey * ey < rr * rr) {
+          hurtPlayer(s, p, e.dmg);
+          if (p.charId == 'snowman') slowEnemy(e, snowmanChill, 1);
+        }
       }
     }
 

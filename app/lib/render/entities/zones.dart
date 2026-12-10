@@ -96,6 +96,11 @@ void drawZone(Ctx2D ctx, Zone z, double t) {
         }
         ctx.stroke();
       }
+    case 'iceburst':
+      ctx.strokeStyle = withAlpha('#d8f3ff', k);
+      ctx.lineWidth = 6 * k + 1.5;
+      circle(ctx, z.x, z.y, z.r * (1 - k * 0.6));
+      ctx.stroke();
     case 'bash':
     case 'raise':
       ctx.strokeStyle = withAlpha(z.kind == 'bash' ? '#5b8cff' : '#c084ff', k);
