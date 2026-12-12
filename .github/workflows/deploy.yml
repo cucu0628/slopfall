@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  pull-requests: read
   contents: read
   pages: write
   id-token: write
@@ -20,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.47.5
@@ -33,6 +36,7 @@ jobs:
       - name: App tests
         working-directory: app
         run: flutter pub get && flutter test
+      - uses: ./.github/actions/patch-notes
       - name: Build
         working-directory: app
         run: flutter build web --release --wasm --base-href /slopfall/

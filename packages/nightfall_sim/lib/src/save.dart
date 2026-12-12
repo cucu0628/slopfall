@@ -14,10 +14,10 @@ import 'systems/waves.dart';
 import 'types.dart';
 
 /// Bump when GameState changes shape so old saves are ignored instead of breaking.
-const int saveVersion = 5;
+const int saveVersion = 6;
 
 /// Older versions restore() can still upgrade.
-const List<int> _upgradable = [3, 4];
+const List<int> _upgradable = [3, 4, 5];
 
 /// A save file: `{v, savedAt, state}`. [savedAt] is wall clock ms, for display only.
 Map<String, Object?> snapshot(GameState s, int savedAt) {
@@ -66,7 +66,7 @@ GameState? restore(Object? save) {
       // v3 predates wave max HP: grant what the hero would have earned so far
       p.vigorHp = vigorHpAt(s.wave.n);
     }
-    if (v < 5) refreshStats(p); // new stats (gemDouble, maxHpMul) get their defaults
+    if (v < 6) refreshStats(p); // Rebuild any stats introduced since this save.
     p.px = p.x;
     p.py = p.y;
     p.anchorX = p.x;

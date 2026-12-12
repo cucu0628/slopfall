@@ -6,6 +6,7 @@ import '../../combat.dart';
 import '../../js.dart';
 import '../../spatial.dart';
 import '../../types.dart';
+import 'void_orb.dart';
 
 const double meteorBurnTime = 4;
 
@@ -21,7 +22,10 @@ void updateZones(GameState s, double dt) {
     if (z.life <= 0) z.dead = true;
     final owner = findPlayer(s, z.owner);
     if (owner == null || z.dmg <= 0) continue;
-    if (z.kind == 'nova' || z.kind == 'nova2' || z.kind == 'nova3') {
+    if (z.kind == 'vortex' || z.kind == 'singularity') {
+      if (z.life < 1e-8) z.dead = true;
+      updateVortex(s, owner, z, dt);
+    } else if (z.kind == 'nova' || z.kind == 'nova2' || z.kind == 'nova3') {
       final prog = 1 - math.max(0, z.life) / z.maxLife;
       final cur = z.r0 + (z.r - z.r0) * prog;
       forEnemiesInCircle(z.x, z.y, cur, (e) {

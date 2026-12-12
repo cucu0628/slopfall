@@ -51,13 +51,17 @@ class Effects {
   final List<Ghost> ghosts = [];
   final List<Banner> banners = [];
   final List<Banner> toasts = [];
+  bool reducedEffects = false;
   double shake = 0;
   double hurtFlash = 0;
   double time = 0;
 
   void burst(double x, double y, String color, num n, [double speed = 160, double size = 3, double life = 0.5]) {
-    for (var i = 0; i < n; i++) {
-      if (particles.length >= _maxParticles) particles.removeAt(0);
+    final limit = reducedEffects ? 400 : _maxParticles;
+    final count = math.min(limit, (reducedEffects ? n * 0.4 : n).ceil());
+    final excess = particles.length + count - limit;
+    if (excess > 0) particles.removeRange(0, excess);
+    for (var i = 0; i < count; i++) {
       final a = _r() * math.pi * 2;
       final v = speed * (0.3 + _r() * 0.9);
       final l = life * (0.6 + _r() * 0.6);

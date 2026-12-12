@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
+import 'patch_notes.dart';
 import 'platform/window.dart';
 import 'storage/run_storage.dart';
 import 'storage/settings.dart';
@@ -18,5 +19,5 @@ Future<void> main() async {
   final frame = await initDesktopWindow();
   final storage = await RunStorage.open();
   await warmUpIconGlyphs();
-  runApp(NightfallApp(storage: storage, settings: Settings(storage.store), windowFrame: frame));
+  runApp(NightfallApp(patches: await loadPatches(), storage: storage, settings: Settings(storage.store), windowFrame: frame));
 }

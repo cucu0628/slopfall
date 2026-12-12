@@ -12,6 +12,8 @@ class MainMenu extends StatelessWidget {
   final bool saveMessageError;
   final bool touch;
   final VoidCallback onContinue, onNewRun, onCodex, onExport, onImport;
+  final VoidCallback onPatchNotes;
+  final bool unreadPatch;
   final Widget volume;
 
   const MainMenu({
@@ -23,6 +25,8 @@ class MainMenu extends StatelessWidget {
     required this.onContinue,
     required this.onNewRun,
     required this.onCodex,
+    required this.onPatchNotes,
+    required this.unreadPatch,
     required this.onExport,
     required this.onImport,
     required this.volume,
@@ -89,9 +93,25 @@ class MainMenu extends StatelessWidget {
       ),
     );
     final help = touch ? const _TouchHelp() : const _KeyHelp();
+    final corners = [
+      _CornerLinks(small: split || width <= 620),
+      Positioned(
+        top: Nf.s3,
+        left: Nf.s4,
+        child: Badge(
+          isLabelVisible: unreadPatch,
+          backgroundColor: Nf.gold,
+          textColor: Nf.bg,
+          textStyle: Nf.ui(size: Nf.fsXs, weight: FontWeight.w900),
+          label: const Text('NEW'),
+          child: NfButton('Patch notes', size: BtnSize.sm, onPressed: onPatchNotes),
+        ),
+      ),
+      volumeCorner(volume),
+    ];
     if (split) {
       return ScreenLayer(
-        corners: [const _CornerLinks(small: true), volumeCorner(volume)],
+        corners: corners,
         children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
             Column(mainAxisSize: MainAxisSize.min, children: [logoBlock, const SizedBox(height: Nf.s4), help]),
@@ -104,7 +124,7 @@ class MainMenu extends StatelessWidget {
     }
     return ScreenLayer(
       gap: Nf.s6,
-      corners: [_CornerLinks(small: width <= 620), volumeCorner(volume)],
+      corners: corners,
       children: [
         logoBlock,
         actions,

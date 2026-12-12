@@ -28,6 +28,13 @@ const Map<String, _Palette> _palette = {
   'ruins': _Palette('#1a1b21', '#22232b', '#121318', '#3c3e49'),
 };
 
+const _snow = {
+  'meadow': _Palette('#496780', '#7595ab', '#31495f', '#a6cde2'),
+  'forest': _Palette('#244354', '#426777', '#172f43', '#88bdcf'),
+  'graveyard': _Palette('#403f60', '#635f81', '#2a3049', '#b7bdde'),
+  'ruins': _Palette('#3e5069', '#617994', '#283a53', '#97b5d3'),
+};
+
 const int _blob = 128;
 const int _fieldStep = 32;
 
@@ -37,6 +44,8 @@ List<int> _hexRgb(String h) {
 }
 
 final Map<String, List<int>> _baseRgb = {for (final e in _palette.entries) e.key: _hexRgb(e.value.base)};
+
+final winterBiomeRgb = {for (final e in _snow.entries) e.key: _hexRgb(e.value.base)};
 
 /// Brighter biome colours for the minimap.
 const Map<String, String> minimapRgb = {
@@ -84,6 +93,10 @@ class _GroundTile {
 }
 
 class WorldRenderer {
+  bool winter = false;
+  bool _cachedWinter = false;
+  Map<String, _Palette> get _colors => winter ? _snow : _palette;
+
   // insertion order = LRU order
   final LinkedHashMap<int, _GroundTile> _ground = LinkedHashMap();
   int _seed = -1;
@@ -119,7 +132,7 @@ class WorldRenderer {
         final k = j * n + i;
         pos[k * 2] = (i * _fieldStep).toDouble();
         pos[k * 2 + 1] = (j * _fieldStep).toDouble();
-        final rgb = _baseRgb[biomeAt(seed, (ox + i * _fieldStep).toDouble(), (oy + j * _fieldStep).toDouble())]!;
+        final rgb = (winter ? winterBiomeRgb : _baseRgb)[biomeAt(seed, (ox + i * _fieldStep).toDouble(), (oy + j * _fieldStep).toDouble())]!;
         cols[k] = (0xff << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
       }
     }
@@ -145,7 +158,7 @@ class WorldRenderer {
         final r = rngFrom(hash(seed, gx, gy, 4));
         final bx = (gx + r()) * _blob, by = (gy + r()) * _blob;
         final rad = 30 + r() * 50;
-        final pal = _palette[biomeAt(seed, bx, by)]!;
+        final pal = _colors[biomeAt(seed, bx, by)]!;
         final col = r() < 0.5 ? pal.blot : pal.dark;
         final lx = bx - ox, ly = by - oy;
         if (lx < -rad || ly < -rad || lx > _chunk + rad || ly > _chunk + rad) continue;
@@ -161,8 +174,21 @@ class WorldRenderer {
     }
     g.globalAlpha = 1;
 
+    if (winter) {
+      // Snow crystals are baked into the ground, independent of frame rate.
+      final rand = rngFrom(hash(seed, cx, cy, 73));
+      g.fillStyle = 'rgba(217,245,255,0.42)';
+      for (var i = 0; i < 145; i++) {
+        final x = rand() * _chunk, y = rand() * _chunk;
+        g.fillRect(x, y, 1.6, 1.6);
+        if (i % 12 == 0) {
+          g.fillRect(x - 2, y, 5.6, 1);
+          g.fillRect(x, y - 2, 1, 5.6);
+        }
+      }
+    }
     for (final d in chunk.decor) {
-      _drawGroundDecor(g, d, d.x - ox, d.y - oy, _palette[chunk.biome]!);
+      _drawGroundDecor(g, d, d.x - ox, d.y - oy, _colors[chunk.biome]!);
     }
     g.dispose();
     return rec.endRecording();
@@ -199,7 +225,8 @@ class WorldRenderer {
   void drawGround(Ctx2D ctx, int seed, double minX, double minY, double maxX, double maxY, double pixelScale, [double maxRes = 2]) {
     // cache the ground at (about) the resolution it is shown at, up to maxRes
     final res = (pixelScale * 2).ceil().clamp(2, (maxRes * 2).round()) / 2;
-    if (seed != _seed || res != _res) {
+    if (seed != _seed || res != _res || winter != _cachedWinter) {
+      _cachedWinter = winter;
       for (final t in _ground.values) {
         t.dispose();
       }
@@ -209,8 +236,8 @@ class WorldRenderer {
     }
     final visible = (((maxX - minX) / _chunk).ceil() + 1) * (((maxY - minY) / _chunk).ceil() + 1);
     final maxCached = math.max(visible + 8, _cacheBudget ~/ (res * res));
-    // bicubic only when the bitmap is magnified; otherwise bilinear + mipmaps
-    ctx.imageSmoothingQuality = pixelScale > res ? 'high' : 'medium';
+    // Tiles are already close to screen resolution. Avoid per-tile mipmaps.
+    ctx.imageSmoothingQuality = 'low';
     var created = 0;
     for (var cx = (minX / _chunk).floor(); cx * _chunk < maxX; cx++) {
       for (var cy = (minY / _chunk).floor(); cy * _chunk < maxY; cy++) {
@@ -249,7 +276,7 @@ class WorldRenderer {
             ..drawPicture(pic)
             ..restore();
         } else {
-          ctx.fillStyle = _palette[biomeAt(seed, (cx + 0.5) * _chunk, (cy + 0.5) * _chunk)]!.base;
+          ctx.fillStyle = _colors[biomeAt(seed, (cx + 0.5) * _chunk, (cy + 0.5) * _chunk)]!.base;
           ctx.fillRect(cx * _chunk, cy * _chunk, _chunk, _chunk);
         }
       }
@@ -273,7 +300,7 @@ class WorldRenderer {
       case 'flowers':
         const colors = ['#c06a8e', '#c9b45a', '#7d8fd6', '#d0d0e0'];
         for (var i = 0; i < 5; i++) {
-          g.fillStyle = colors[(r() * colors.length).floor()];
+          g.fillStyle = winter ? '#dcf8ff' : colors[(r() * colors.length).floor()];
           g.globalAlpha = 0.55;
           g.beginPath();
           final fx = x + (r() - 0.5) * d.s * 2;
@@ -293,11 +320,11 @@ class WorldRenderer {
           g.fill();
         }
       case 'puddle':
-        g.fillStyle = 'rgba(40,60,90,0.35)';
+        g.fillStyle = winter ? 'rgba(119,208,248,0.46)' : 'rgba(40,60,90,0.35)';
         g.beginPath();
         g.ellipse(x, y, d.s, d.s * 0.55, d.v * 3, 0, _tau);
         g.fill();
-        g.strokeStyle = 'rgba(140,170,220,0.12)';
+        g.strokeStyle = winter ? 'rgba(213,250,255,0.62)' : 'rgba(140,170,220,0.12)';
         g.lineWidth = 2;
         g.stroke();
       case 'bones':
@@ -387,6 +414,11 @@ class WorldRenderer {
             ctx.lineTo(mx + math.cos(a - 0.5) * l * 0.35, my + math.sin(a - 0.5) * l * 0.35);
           }
           ctx.stroke();
+          if (winter) {
+            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = '#d7efff';
+            ctx.stroke();
+          }
         case 'rock':
           final r = rngFrom((o.v * 1e9).floor());
           final pts = <double>[];
@@ -401,7 +433,7 @@ class WorldRenderer {
           }
           ctx.closePath();
           ctx.fill();
-          ctx.fillStyle = '#5a5f6d';
+          ctx.fillStyle = winter ? '#bddbe9' : '#5a5f6d';
           ctx.beginPath();
           ctx.ellipse(o.x - o.r * 0.15, o.y - o.r * 0.25, o.r * 0.6, o.r * 0.4, -0.3, 0, _tau);
           ctx.fill();
@@ -422,7 +454,7 @@ class WorldRenderer {
           ctx.strokeStyle = '#2f2e38';
           ctx.lineWidth = 2;
           ctx.stroke();
-          ctx.fillStyle = broken ? '#3d3c47' : '#6a6878';
+          ctx.fillStyle = winter ? '#bad6e8' : broken ? '#3d3c47' : '#6a6878';
           ctx.beginPath();
           ctx.arc(o.x - 2, o.y - 3, o.r * 0.72, 0, _tau);
           ctx.fill();
@@ -440,7 +472,7 @@ class WorldRenderer {
           final s = o.r * 2;
           ctx.fillStyle = '#4a4955';
           ctx.fillRect(o.x - s / 2, o.y - s / 2, s, s);
-          ctx.fillStyle = '#5e5d6b';
+          ctx.fillStyle = winter ? '#b5d9ec' : '#5e5d6b';
           ctx.fillRect(o.x - s / 2, o.y - s / 2, s, s * 0.35);
           ctx.strokeStyle = '#2c2b34';
           ctx.lineWidth = 1.5;
@@ -455,7 +487,7 @@ class WorldRenderer {
           ctx.beginPath();
           ctx.ellipse(o.x, o.y + 10, 14, 7, 0, 0, _tau);
           ctx.fill();
-          ctx.fillStyle = '#5b5866';
+          ctx.fillStyle = winter ? '#8daec5' : '#5b5866';
           ctx.beginPath();
           ctx.moveTo(o.x - 10, o.y + 8);
           ctx.lineTo(o.x - 10, o.y - 10);
@@ -485,16 +517,16 @@ class WorldRenderer {
       final under = (px - o.x) * (px - o.x) + (py - o.y) * (py - o.y) < bigR * bigR;
       ctx.globalAlpha = under ? 0.35 : 0.95;
       final sway = math.sin(t * 0.8 + o.v * 10) * 1.5;
-      ctx.fillStyle = '#163222';
+      ctx.fillStyle = winter ? '#19384b' : '#163222';
       ctx.beginPath();
       ctx.arc(o.x + sway, o.y - o.r * 0.3, bigR, 0, _tau);
       ctx.fill();
-      ctx.fillStyle = '#1f4430';
+      ctx.fillStyle = winter ? '#83b5cc' : '#1f4430';
       ctx.beginPath();
       ctx.arc(o.x - o.r * 0.35 + sway, o.y - o.r * 0.6, bigR * 0.68, 0, _tau);
       ctx.arc(o.x + o.r * 0.45 + sway, o.y - o.r * 0.2, bigR * 0.55, 0, _tau);
       ctx.fill();
-      ctx.fillStyle = '#2a5a3c';
+      ctx.fillStyle = winter ? '#e2f6ff' : '#2a5a3c';
       ctx.beginPath();
       ctx.arc(o.x - o.r * 0.5 + sway, o.y - o.r * 0.85, bigR * 0.32, 0, _tau);
       ctx.fill();
@@ -555,6 +587,21 @@ class WorldRenderer {
         glow(ctx, '#ffcf6b', d.x, d.y - 8, 60 * flick, 0.4);
       }
     });
+  }
+
+  final _flakes = Float32List(128);
+  final _snowPaint = Paint()
+    ..color = const Color(0x99e2f6ff)
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 2.2;
+
+  // One draw call behind the action, with no simulation particles.
+  void drawSnow(Ctx2D ctx, double w, double h, double t) {
+    for (var i = 0; i < _flakes.length; i += 2) {
+      _flakes[i] = (i * 193.7 + t * 11 + 12 * math.sin(t + i)) % w;
+      _flakes[i + 1] = (i * 317.3 + t * (26 + i % 23)) % h;
+    }
+    ctx.canvas.drawRawPoints(ui.PointMode.points, _flakes, _snowPaint);
   }
 
   /// Night vignette in screen space.

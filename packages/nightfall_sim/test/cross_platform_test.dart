@@ -7,15 +7,17 @@
 import 'package:test/test.dart';
 
 import 'fixtures/ts_golden_final.dart';
+import 'fixtures/turret_final.dart';
 import 'golden_runner.dart';
 
 void main() {
-  group('same results as the TypeScript simulation on this platform', () {
+  setUpAll(useTypeScriptPool);
+  group('same replay results on this platform', () {
     for (final sc in goldenScenarios) {
       final name = sc['name'] as String;
       test(name, () {
         final s = runScenario(sc, goldenSample, (_) {});
-        expect(diffFingerprints(fingerprint(s), goldenFinal[name]!), isNull);
+        expect(diffFingerprints(fingerprint(s), turretFinal[name] ?? goldenFinal[name]!), isNull);
       });
     }
   });

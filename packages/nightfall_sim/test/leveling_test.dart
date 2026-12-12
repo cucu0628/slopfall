@@ -15,6 +15,25 @@ void main() {
       }
     });
 
+    test('a six-perk save can take a seventh perk, with Goldfang’s Purse still free', () {
+      final s = createGame(12, [const PlayerSetup('p1', 'knight')]);
+      final p = s.players.single;
+      p.perks = [for (final id in perkIds.take(6)) PerkInst(id: id), PerkInst(id: secretPerk)];
+      p.weapons = [for (final id in weaponIds.take(6)) WeaponInst(id: id)];
+      refreshStats(p);
+      final resumed = restore(roundTrip(snapshot(s, 0)))!;
+      final hero = resumed.players.single;
+      final options = rollChoices(resumed, hero, 40);
+      expect(options.where((o) => o.kind == 'weapon' && o.level == 1), isEmpty);
+      final seventh = options.firstWhere((o) => o.kind == 'perk' && o.level == 1);
+      applyOption(resumed, hero, seventh);
+      expect(slottedPerks(hero.perks), 7);
+      expect(hero.perks, hasLength(8));
+      final next = rollChoices(resumed, hero, 40);
+      expect(next.where((o) => o.kind == 'perk' && o.level == 1), isEmpty);
+      expect(next.any((o) => o.id == seventh.id && o.level == 2), isTrue);
+    });
+
     test('caps slots and offers endless bonus shards once everything is maxed', () {
       final s = createGame(11, [const PlayerSetup('p1', 'knight')], godMode: true);
       final p = s.players[0];
@@ -22,8 +41,8 @@ void main() {
         p.choices = rollChoices(s, p);
         step(s, {'p1': idleCmd(choose: 0)});
       }
-      expect(p.weapons.length, lessThanOrEqualTo(maxSlots));
-      expect(p.perks.length, lessThanOrEqualTo(maxSlots));
+      expect(slottedWeapons(p.weapons), maxWeaponSlots);
+      expect(slottedPerks(p.perks), maxPerkSlots);
       expect(p.abilityLevel, abilityMaxLevel);
       final c = rollChoices(s, p);
       expect(c.length, 3);
@@ -57,7 +76,14 @@ void main() {
     });
 
     test('runs every alternative evolution without errors', () {
-      for (final (weapon, evo) in [('sword', 'bladedancer'), ('axe', 'twinreavers'), ('nova', 'supernova'), ('turret', 'mortar')]) {
+      for (final (weapon, evo) in [
+        ('sword', 'bladedancer'),
+        ('axe', 'twinreavers'),
+        ('nova', 'supernova'),
+        ('turret', 'mortar'),
+        ('void', 'singularity'),
+        ('void', 'horizon'),
+      ]) {
         final s = createGame(31, [const PlayerSetup('p1', 'knight')], godMode: true);
         final p = s.players[0];
         p.weapons = [WeaponInst(id: weapon, level: 8, evolved: true, evo: evo)];

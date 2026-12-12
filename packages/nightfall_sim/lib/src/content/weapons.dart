@@ -345,19 +345,25 @@ const _defs = <WeaponDef>[
     name: 'Turret',
     icon: '♜',
     color: '#7dffcf',
-    desc: 'Deploys an auto-firing turret.',
-    base: {'dmg': 8, 'cd': 5, 'amount': 1, 'area': 1, 'speed': 640, 'pierce': 0, 'duration': 10, 'knock': 40},
+    desc: 'Deploys a sentry that relocates when you move away. Shots pierce enemies. Area widens shots and Haste speeds up firing.',
+    base: {'dmg': 12, 'cd': 1.6, 'amount': 1, 'area': 1, 'speed': 720, 'pierce': 1, 'duration': 10, 'knock': 40},
     levels: [
       {'dmg': 4},
       {'amount': 1},
-      {'duration': 4},
-      {'cd': -1},
-      {'dmg': 5},
+      {'duration': 4, 'pierce': 1},
+      {'cd': -0.5, 'dmg': 3},
+      {'dmg': 4},
       {'amount': 1},
-      {'dmg': 6},
+      {'dmg': 5},
     ],
     evos: [
-      EvoDef(id: 'tesla', perk: 'magnet', name: 'Tesla Array', desc: 'Turrets fire chain lightning.', stats: {'amount': 1, 'dmg': 10}),
+      EvoDef(
+        id: 'tesla',
+        perk: 'magnet',
+        name: 'Tesla Array',
+        desc: 'Lightning jumps between four enemies. Area extends each jump.',
+        stats: {'amount': 1, 'dmg': 10},
+      ),
       EvoDef(
         id: 'mortar',
         perk: 'area',
@@ -391,6 +397,39 @@ const _defs = <WeaponDef>[
         name: 'Absolute Zero',
         desc: 'Shards freeze enemies solid. Frozen enemies killed by a shard burst into ice, hurting and chilling everything nearby.',
         stats: {'amount': 6, 'dmg': 12, 'pierce': 2},
+      ),
+    ],
+  ),
+  WeaponDef(
+    id: 'void',
+    name: 'Void Orb',
+    icon: '◎',
+    color: '#bd8bff',
+    desc: 'Opens a vortex on a nearby enemy. Pulls foes in, pulses every 0.3s, then bursts for 4× damage. Bosses resist the pull.',
+    base: {'dmg': 6, 'cd': 4.2, 'amount': 1, 'area': 1, 'speed': 0, 'pierce': 0, 'duration': 1.5, 'knock': 0},
+    levels: [
+      {'area': 0.15},
+      {'dmg': 3},
+      {'cd': -0.5},
+      {'duration': 0.3},
+      {'dmg': 4},
+      {'area': 0.15},
+      {'dmg': 4, 'cd': -0.5},
+    ],
+    evos: [
+      EvoDef(
+        id: 'singularity',
+        perk: 'area',
+        name: 'Singularity',
+        desc: 'A massive vortex with a wider reach, stronger pull and heavier damage.',
+        stats: {'area': 0.75, 'dmg': 9},
+      ),
+      EvoDef(
+        id: 'horizon',
+        perk: 'duration',
+        name: 'Event Horizon',
+        desc: 'Three smaller vortices open in succession and burst one after another.',
+        stats: {'area': -0.35, 'amount': 2, 'dmg': -3},
       ),
     ],
   ),
@@ -428,7 +467,7 @@ final List<String> uniqueWeaponIds = [
     if (d.unique) d.id,
 ];
 
-/// Owned weapons that count against MAX_SLOTS.
+/// Owned weapons that count against the regular slot limit.
 int slottedWeapons(List<WeaponInst> ws) => ws.where((w) => !weaponDefs[w.id]!.unique).length;
 
 const List<String> statKeys = ['dmg', 'cd', 'amount', 'area', 'speed', 'pierce', 'duration', 'knock'];

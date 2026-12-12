@@ -7,7 +7,8 @@ import '../content/weapons.dart';
 import '../rng.dart';
 import '../types.dart';
 
-const int maxSlots = 6;
+const int maxWeaponSlots = 6;
+const int maxPerkSlots = 7;
 
 double xpForLevel(int level) => (6 + level * 6 + 0.32 * level * level).floorToDouble();
 
@@ -85,7 +86,7 @@ List<UpgradeOption> _upgradePool(Player p) {
     final w = _weapon(p, id);
     if (w != null) {
       if (w.level < maxWeaponLevel) pool.add(UpgradeOption(kind: 'weapon', id: id, level: w.level + 1));
-    } else if (weaponSlots < maxSlots && !weaponDefs[id]!.unique) {
+    } else if (weaponSlots < maxWeaponSlots && !weaponDefs[id]!.unique) {
       pool.add(UpgradeOption(kind: 'weapon', id: id, level: 1));
     }
   }
@@ -93,7 +94,7 @@ List<UpgradeOption> _upgradePool(Player p) {
     final k = _perk(p, id);
     if (k != null) {
       if (k.level < perkDefs[id]!.max) pool.add(UpgradeOption(kind: 'perk', id: id, level: k.level + 1));
-    } else if (perkSlots < maxSlots) {
+    } else if (perkSlots < maxPerkSlots) {
       pool.add(UpgradeOption(kind: 'perk', id: id, level: 1));
     }
   }

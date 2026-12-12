@@ -23,3 +23,8 @@ longer applies: delete the fixture and this test instead of regenerating.
 The Frost Ring rework (Snowman update) changed gameplay on purpose: the
 scenarios it affects (`ranger`, `coop`, `boss10`–`boss30`, `abszero`, `coins`)
 were removed from the fixture; the rest still match the TypeScript game.
+
+The Turret rework changes four runs. The original inputs and recordings are
+preserved. The VM test checks the original samples until deployment, then
+the VM, JS and Wasm runs check the final Dart fingerprints in
+`test/fixtures/turret_final.dart`. The Prism run acquires Turret mid-run.

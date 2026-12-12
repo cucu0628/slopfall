@@ -10,7 +10,7 @@ import 'shared.dart';
 /// Small breathing offset for the wyrm's frosty breath.
 double sd0(double t) => math.sin(t * 6);
 
-void drawBoss(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy, String col) {
+void drawBoss(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy, String col, {bool winter = false}) {
   final r = e.radius;
   final enraged = e.hp < e.maxHp * 0.5;
   ctx.save();
@@ -28,7 +28,7 @@ void drawBoss(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, doubl
     case 'voideye':
       _voidEye(ctx, e, x, y, t, dx, dy, col, r, enraged);
     case 'goldfang':
-      _goldfang(ctx, e, x, y, t, r, enraged);
+      _goldfang(ctx, e, x, y, t, r, enraged, winter);
   }
   ctx.restore();
 }
@@ -305,7 +305,7 @@ void _voidEye(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, doubl
   ctx.fill();
 }
 
-void _goldfang(Ctx2D ctx, Enemy e, double x, double y, double t, double r, bool enraged) {
+void _goldfang(Ctx2D ctx, Enemy e, double x, double y, double t, double r, bool enraged, bool winter) {
   // a hooded goblin merchant sprinting with a sack bigger than himself;
   // drawn facing +x and mirrored to his running direction
   final f = e.flash > 0.06;
@@ -344,7 +344,7 @@ void _goldfang(Ctx2D ctx, Enemy e, double x, double y, double t, double r, bool 
   }
 
   sack();
-  ctx.fillStyle = f ? '#fff' : '#94632f';
+  ctx.fillStyle = f ? '#fff' : winter ? '#c72c47' : '#94632f';
   ctx.fill();
   ctx.save();
   ctx.clip();

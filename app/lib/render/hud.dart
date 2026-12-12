@@ -75,11 +75,16 @@ void drawHud(Ctx2D ctx, Renderer r, GameState s, Player me, Effects fx) {
   final mm = jsRound(math.min(160, w0 * 0.18));
   r.minimap.draw(ctx, s, me, w0 - mm - 12, 84, mm, fx.time);
 
+  // Reserve space for both rows, including slot-free rewards on touch screens.
+  final columns = math.max(me.weapons.length, me.perks.length);
+  final slotEdge = 16 + columns * (26 + _slotGap) - _slotGap;
+  final bossWidth = r.touchMode ? math.max(80.0, w0 - 2 * (slotEdge + 10)) : w0;
+
   // Boss bars
   final bosses = s.enemies.where((e) => e.boss).toList();
   for (var i = 0; i < bosses.length; i++) {
     final b = bosses[i];
-    final bw = math.min(520.0, w0 * 0.6), bx = (w0 - bw) / 2, by = 80.0 + i * 34;
+    final bw = math.min(bossWidth, math.min(520.0, w0 * 0.6)), bx = (w0 - bw) / 2, by = 80.0 + i * 34;
     if (b.type == 'goldfang') {
       // the secret boss runs on a clock: b.t is his escape timer
       _text(ctx, '${enemyDefs[b.type]!.name.toUpperCase()} · ESCAPES IN ${math.max(0.0, b.t).ceil()}s', w0 / 2, by - 2, 13, '#ffe08a', 'center');
@@ -101,7 +106,8 @@ void drawHud(Ctx2D ctx, Renderer r, GameState s, Player me, Effects fx) {
   if (r.touchMode) {
     _drawSlots(ctx, me, 16, 66, 26); // bottom of the screen belongs to the thumbs
   } else {
-    _drawSlots(ctx, me, 16, h0 - 36 * 2 - 5 - 16, 36);
+    final size = ((w0 / 2 - 64) / math.max(1, columns) - _slotGap).clamp(18.0, 36.0);
+    _drawSlots(ctx, me, 16, h0 - size * 2 - _slotGap - 16, size);
     _drawAbility(ctx, me, w0, h0);
   }
   _drawIndicators(ctx, r, s, me);
@@ -139,20 +145,31 @@ void _slot(Ctx2D ctx, double x, double y, double size, String icon, String color
   ctx.fillText(level >= max ? (evolved ? '★' : 'MAX') : '$level', x + size - 3, y + size - 3);
 }
 
+const _slotGap = 5.0;
+
 void _drawSlots(Ctx2D ctx, Player me, double x0, double y1, double size) {
-  const gap = 5.0;
   var x = x0;
-  final y2 = y1 + size + gap;
+  final y2 = y1 + size + _slotGap;
   for (final w in me.weapons) {
     final d = weaponDefs[w.id]!;
     _slot(ctx, x, y1, size, d.icon, d.color, w.level, maxWeaponLevel, w.evolved);
-    x += size + gap;
+    x += size + _slotGap;
   }
   x = x0;
   for (final k in me.perks) {
     final d = perkDefs[k.id]!;
     _slot(ctx, x, y2, size, d.icon, d.color, k.level, d.max, false);
-    x += size + gap;
+    final remaining = switch (k.id) {
+      'bloodlust' => me.bloodlustT / bloodlustDuration,
+      'afterimage' => me.afterimageT / afterimageDuration,
+      _ => 0.0,
+    };
+    if (remaining > 0) {
+      ctx.fillStyle = d.color;
+      ctx.fillRect(x, y2, size * remaining, 3);
+      if (k.id == 'bloodlust') _text(ctx, '${me.bloodlustStacks}', x + 2, y2 + 12, 10, d.color);
+    }
+    x += size + _slotGap;
   }
 }
 

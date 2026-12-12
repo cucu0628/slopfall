@@ -1,0 +1,9 @@
+name: Build patch notes
+description: Bundle public notes from merged PRs included in this checkout
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python .github/actions/patch-notes/build_notes.py

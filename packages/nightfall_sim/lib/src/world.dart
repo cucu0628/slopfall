@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'combat.dart';
 import 'js.dart';
 import 'map.dart';
 import 'spatial.dart';
@@ -60,6 +61,7 @@ void _startDash(GameState s, Player p, InputCmd cmd) {
     dy = p.fy;
   }
   final l = or1(hypot(dx, dy));
+  if (p.stats.afterimage > 0) p.afterimageT = afterimageDuration;
   p.dashT = _dashTime;
   p.dashX = (dx / l) * _dashSpeed;
   p.dashY = (dy / l) * _dashSpeed;
@@ -69,6 +71,11 @@ void _startDash(GameState s, Player p, InputCmd cmd) {
 }
 
 void _updatePlayer(GameState s, Player p, InputCmd cmd, double dt) {
+  if (p.bloodlustT > 0) {
+    p.bloodlustT = math.max(0, p.bloodlustT - dt);
+    if (p.bloodlustT == 0) p.bloodlustStacks = 0;
+  }
+  p.afterimageT = math.max(0, p.afterimageT - dt);
   p.ax = cmd.ax;
   p.ay = cmd.ay;
   p.invuln = math.max(0, p.invuln - dt);

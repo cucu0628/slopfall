@@ -10,8 +10,30 @@ import 'shared.dart';
 
 String enemyColor(Enemy e) => enemyDefs[e.type]?.color ?? '#ffffff';
 
-void drawEnemy(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy) {
-  drawEnemyBody(ctx, e, x, y, t, dx, dy);
+void drawEnemy(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy, {bool winter = false}) {
+  drawEnemyBody(ctx, e, x, y, t, dx, dy, winter: winter);
+  if (winter && !e.boss && e.type != 'exploder' && e.type != 'charger' && e.type != 'swarm' && e.type != 'egg') {
+    final r = e.radius;
+    final top = y - r * (e.type == 'bat' ? 0.56 : e.type.startsWith('slime') ? 0.66 : 0.88);
+    if (e.intangible) ctx.globalAlpha = 0.22;
+    ctx.fillStyle = e.type == 'ghost' || e.type == 'shaman' ? '#2657a1' : '#c52b49';
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.7, top);
+    ctx.quadraticCurveTo(x - r * 0.4, top - r, x + r * 0.86, top - r * 0.5);
+    ctx.lineTo(x + r * 0.65, top);
+    ctx.fill();
+    ctx.fillStyle = '#f1fbff';
+    circle(ctx, x + r * 0.86, top - r * 0.5, r * 0.21);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(x - r * 0.78, top - r * 0.12, r * 1.56, r * 0.32, r * 0.14);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  drawEnemyStatus(ctx, e, x, y, t);
+}
+
+void drawEnemyStatus(Ctx2D ctx, Enemy e, double x, double y, double t) {
   if (e.slowT > 0 && e.slowAmt >= _chillShown) drawChill(ctx, x, y, e.radius, e.slowAmt >= 0.8);
   if (e.burnT > 0) drawFlames(ctx, x, y, e.radius, t);
 }
@@ -65,10 +87,19 @@ void drawFlames(Ctx2D ctx, double x, double y, double r, double t) {
   }
 }
 
-void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy) {
+void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy, {bool winter = false}) {
   final r = e.radius;
-  final col = e.flash > 0.06 ? '#ffffff' : enemyColor(e);
-  if (e.boss) return drawBoss(ctx, e, x, y, t, dx, dy, col);
+  final col = e.flash > 0.06 ? '#ffffff' : winter ? switch (e.type) {
+    'swarm' => '#8cecff',
+    'charger' => '#739dff',
+    'exploder' => '#ff5477',
+    'egg' => '#a8ddff',
+    'ghost' => '#bff9ff',
+    'slime' || 'slimelet' => '#4ddae6',
+    'zombie' => '#72c9b8',
+    _ => e.boss ? '#86caf8' : enemyColor(e),
+  } : enemyColor(e);
+  if (e.boss) return drawBoss(ctx, e, x, y, t, dx, dy, col, winter: winter);
 
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
@@ -86,20 +117,52 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
     case 'bat':
       final flap = math.sin(t * 22 + e.id) * 0.6;
       ctx.beginPath();
-      for (final s in [-1, 1]) {
+      for (final side in const [-1, 1]) {
+        final u = side * r;
         ctx.moveTo(x, y);
-        ctx.lineTo(x + s * r * 2, y - r * (0.6 + flap));
-        ctx.lineTo(x + s * r * 1.3, y + r * 0.4);
+        ctx.quadraticCurveTo(x + u, y - r * (0.95 + flap), x + 2 * u, y - r * (0.6 + flap));
+        ctx.quadraticCurveTo(x + 1.55 * u, y - r * flap, x + 1.42 * u, y + r * 0.46);
+        ctx.quadraticCurveTo(x + u, y - r * 0.05, x + 0.6 * u, y + r * 0.45);
         ctx.closePath();
       }
       ctx.fill();
+      ctx.fillStyle = 'rgba(32,10,75,0.28)';
+      ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.63, y);
+      ctx.lineTo(x - r * 0.72, y - r);
+      ctx.lineTo(x, y - r * 0.38);
+      ctx.lineTo(x + r * 0.72, y - r);
+      ctx.lineTo(x + r * 0.63, y);
+      ctx.fill();
       circle(ctx, x, y, r * 0.7);
       ctx.fill();
-      eyes(ctx, x, y - 1, r * 0.6, dx, dy, '#ff2b4a', 1.6);
+      eyes(ctx, x, y - 1, r * 0.72, dx, dy, '#471235', r * 0.17);
+      ctx.fillStyle = '#fff6db';
+      for (final side in const [-1, 1]) {
+        ctx.fillRect(x + side * r * 0.2 - r * 0.07, y + r * 0.24, r * 0.14, r * 0.22);
+      }
     case 'zombie':
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.fillStyle = '#3f7a2c';
-      ctx.fillRect(x - r, y + r * 0.3, r * 2, r * 0.7);
+      ctx.beginPath();
+      ctx.roundRect(x - r, y - r, r * 2, r * 2, r * 0.36);
+      ctx.fill();
+      ctx.fillStyle = winter ? '#244969' : '#3f7a2c';
+      ctx.beginPath();
+      ctx.moveTo(x - r, y + r * 0.26);
+      ctx.lineTo(x - r * 0.18, y + r * 0.48);
+      ctx.lineTo(x + r * 0.12, y + r * 0.27);
+      ctx.lineTo(x + r * 0.28, y + r * 0.46);
+      ctx.lineTo(x + r, y + r * 0.26);
+      ctx.lineTo(x + r * 0.9, y + r);
+      ctx.lineTo(x - r * 0.9, y + r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#263333';
+      ctx.fillRect(x - r * 0.34, y + r * 0.05, r * 0.68, r * 0.16);
+      ctx.fillStyle = '#ebe5c4';
+      ctx.fillRect(x - r * 0.23, y + r * 0.05, r * 0.15, r * 0.13);
+      ctx.fillRect(x + r * 0.08, y + r * 0.05, r * 0.13, r * 0.2);
       ctx.strokeStyle = col;
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -108,27 +171,45 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
       ctx.moveTo(x + dx * r * 0.5 + dy * r * 0.6, y + dy * r * 0.5 - dx * r * 0.6);
       ctx.lineTo(x + dx * r * 1.6 + dy * r * 0.6, y + dy * r * 1.6 - dx * r * 0.6);
       ctx.stroke();
-      eyes(ctx, x, y - r * 0.3, r, dx, dy, '#ff3030', 2.2);
+      eyes(ctx, x, y - r * 0.32, r * 1.25, dx, dy, '#283534', r * 0.23);
+      eyes(ctx, x, y - r * 0.32, r * 1.25, dx, dy, '#ff6253', r * 0.12);
     case 'swarm':
       final a = t * 6 + e.id;
+      final u = math.cos(a) * r, v = math.sin(a) * r;
       ctx.beginPath();
-      for (var i = 0; i < 4; i++) {
-        final aa = a + (i * tau) / 4;
-        final rr = i % 2 == 0 ? r * 1.3 : r * 0.8;
-        ctx.lineTo(x + math.cos(aa) * rr, y + math.sin(aa) * rr);
-      }
+      ctx.moveTo(x + u * 1.3, y + v * 1.3);
+      ctx.lineTo(x - v * 0.8, y + u * 0.8);
+      ctx.lineTo(x - u * 1.3, y - v * 1.3);
+      ctx.lineTo(x + v * 0.8, y - u * 0.8);
       ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#341733';
+      circle(ctx, x, y, r * 0.46);
+      ctx.fill();
+      ctx.fillStyle = '#fff2bb';
+      circle(ctx, x + dx * r * 0.16, y + dy * r * 0.16, r * 0.22);
       ctx.fill();
     case 'archer':
     case 'skeleton':
-      circle(ctx, x, y, r);
+      circle(ctx, x, y - r * 0.12, r * 0.94);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(x - r * 0.62, y + r * 0.24, r * 1.24, r * 0.75, r * 0.18);
       ctx.fill();
       ctx.fillStyle = '#1b1b22';
       circle(ctx, x - r * 0.35 + dx * 2, y - r * 0.15, r * 0.25);
       ctx.fill();
       circle(ctx, x + r * 0.35 + dx * 2, y - r * 0.15, r * 0.25);
       ctx.fill();
-      ctx.fillRect(x - r * 0.4, y + r * 0.4, r * 0.8, r * 0.15);
+      ctx.beginPath();
+      ctx.moveTo(x, y + r * 0.09);
+      ctx.lineTo(x - r * 0.14, y + r * 0.34);
+      ctx.lineTo(x + r * 0.14, y + r * 0.34);
+      ctx.fill();
+      ctx.fillRect(x - r * 0.45, y + r * 0.54, r * 0.9, r * 0.11);
+      for (final side in const [-1, 1]) {
+        ctx.fillRect(x + side * r * 0.2 - r * 0.05, y + r * 0.47, r * 0.1, r * 0.36);
+      }
       if (e.type == 'archer') {
         ctx.strokeStyle = '#a0784a';
         ctx.lineWidth = 2;
@@ -153,13 +234,34 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
     case 'charger':
       final a = e.state == 2 ? math.atan2(e.ty, e.tx) : math.atan2(dy, dx);
       final shake = e.state == 1 ? (rnd() - 0.5) * 4 : 0.0;
-      if (e.state == 1) ctx.fillStyle = (t * 20).floor() % 2 != 0 ? '#ffffff' : col;
+      final shell = e.state == 1 && (t * 20).floor().isOdd ? '#ffffff' : col;
+      ctx.fillStyle = shell;
+      final u = math.cos(a) * r, v = math.sin(a) * r;
+      final cx = x + shake;
       ctx.beginPath();
-      ctx.moveTo(x + shake + math.cos(a) * r * 1.5, y + math.sin(a) * r * 1.5);
-      ctx.lineTo(x + shake + math.cos(a + 2.4) * r, y + math.sin(a + 2.4) * r);
-      ctx.lineTo(x + shake - math.cos(a) * r * 0.4, y - math.sin(a) * r * 0.4);
-      ctx.lineTo(x + shake + math.cos(a - 2.4) * r, y + math.sin(a - 2.4) * r);
+      ctx.moveTo(cx + u * 1.5, y + v * 1.5);
+      ctx.lineTo(cx - u * 0.74 - v * 0.68, y - v * 0.74 + u * 0.68);
+      ctx.lineTo(cx - u * 0.4, y - v * 0.4);
+      ctx.lineTo(cx - u * 0.74 + v * 0.68, y - v * 0.74 - u * 0.68);
       ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = shell == '#ffffff' ? shell : 'rgba(38,16,51,0.35)';
+      ctx.fill();
+      ctx.fillStyle = shell;
+      ctx.beginPath();
+      ctx.moveTo(cx + u * 1.5, y + v * 1.5);
+      ctx.lineTo(cx - u * 0.74 + v * 0.68, y - v * 0.74 - u * 0.68);
+      ctx.lineTo(cx - u * 0.4, y - v * 0.4);
+      ctx.fill();
+      ctx.strokeStyle = '#391e39';
+      ctx.lineWidth = r * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(cx - u * 0.22 + v * 0.36, y - v * 0.22 - u * 0.36);
+      ctx.lineTo(cx + u * 0.28, y + v * 0.28);
+      ctx.lineTo(cx - u * 0.22 - v * 0.36, y - v * 0.22 + u * 0.36);
+      ctx.stroke();
+      ctx.fillStyle = '#fff6bc';
+      circle(ctx, cx + u * 0.18, y + v * 0.18, r * 0.12);
       ctx.fill();
       if (e.state == 1) {
         ctx.strokeStyle = 'rgba(255,80,40,0.35)';
@@ -175,6 +277,11 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
       ctx.fillStyle = fuse && (t * 16).floor() % 2 != 0 ? '#ffffff' : col;
       circle(ctx, x, y, r * pulse * (fuse ? 1.2 : 1));
       ctx.fill();
+      if (winter) {
+        ctx.fillStyle = '#effaff';
+        ctx.fillRect(x - r * 0.92, y - 2, r * 1.84, 4);
+        ctx.fillRect(x - 2, y - r * 0.92, 4, r * 1.84);
+      }
       ctx.strokeStyle = '#3a1010';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -229,7 +336,13 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#0c3b33';
-      ctx.fillRect(x - r * 0.5, y - r * 0.25, r, r * 0.3);
+      ctx.beginPath();
+      ctx.roundRect(x - r * 0.63, y - r * 0.48, r * 1.26, r * 0.86, r * 0.38);
+      ctx.fill();
+      eyes(ctx, x, y - r * 0.08, r * 0.88, dx, dy, '#baffdf', r * 0.12);
+      ctx.fillStyle = '#ffda80';
+      circle(ctx, x, y + r * 0.62, r * 0.14);
+      ctx.fill();
       ctx.strokeStyle = '#7a5a3a';
       ctx.lineWidth = 2;
       ctx.beginPath();

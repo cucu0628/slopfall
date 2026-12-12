@@ -13,6 +13,7 @@ import 'audio/sound.dart';
 import 'game/input.dart';
 import 'game/session.dart';
 import 'game/touch.dart';
+import 'patch_notes.dart';
 import 'platform/window.dart';
 import 'render/renderer.dart';
 import 'storage/run_storage.dart';
@@ -20,6 +21,7 @@ import 'storage/settings.dart';
 import 'ui/game_view.dart';
 import 'ui/screens/char_select.dart';
 import 'ui/screens/codex.dart';
+import 'ui/screens/patch_notes.dart';
 import 'ui/screens/game_over.dart';
 import 'ui/screens/level_up.dart';
 import 'ui/screens/main_menu.dart';
@@ -33,22 +35,23 @@ import 'ui/window_frame.dart';
 
 const double _saveEvery = 5; // game seconds
 
-enum Screen { menu, chars, codex, levelup, pause, over }
+enum Screen { menu, chars, codex, patchNotes, levelup, pause, over }
 
 class NightfallApp extends StatelessWidget {
   final RunStorage storage;
   final Settings settings;
+  final List<Patch> patches;
   final bool audio;
   /// Linux / Windows: draw our own title bar (the system one is hidden).
   final bool windowFrame;
-  const NightfallApp({super.key, required this.storage, required this.settings, this.audio = true, this.windowFrame = false});
+  const NightfallApp({super.key, required this.storage, required this.settings, required this.patches, this.audio = true, this.windowFrame = false});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Nightfall Survivors',
         debugShowCheckedModeBanner: false,
         theme: nightfallTheme(),
-        home: GameShell(storage: storage, settings: settings, audio: audio),
+        home: GameShell(patches: patches, storage: storage, settings: settings, audio: audio),
         builder: windowFrame ? (context, child) => WindowFrame(child: child!) : null,
       );
 }
@@ -56,8 +59,9 @@ class NightfallApp extends StatelessWidget {
 class GameShell extends StatefulWidget {
   final RunStorage storage;
   final Settings settings;
+  final List<Patch> patches;
   final bool audio;
-  const GameShell({super.key, required this.storage, required this.settings, this.audio = true});
+  const GameShell({super.key, required this.storage, required this.settings, required this.patches, this.audio = true});
 
   @override
   State<GameShell> createState() => _GameShellState();
@@ -94,6 +98,7 @@ class _GameShellState extends State<GameShell> {
     _touch.enabled = isTouchPlatform;
     Nf.lite = isTouchPlatform;
     _renderer
+      ..winter = widget.settings.winter
       ..touchMode = _touch.enabled
       ..maxGroundRes = isTouchPlatform ? 1.5 : 2;
     HardwareKeyboard.instance.addHandler(_onKey);
@@ -119,13 +124,14 @@ class _GameShellState extends State<GameShell> {
     super.dispose();
   }
 
-  bool get _inGame => _realRun && _screen != Screen.menu && _screen != Screen.chars && _screen != Screen.codex;
+  bool get _reading => _screen == Screen.codex || _screen == Screen.patchNotes;
+  bool get _inGame => _realRun && _screen != Screen.menu && _screen != Screen.chars && !_reading;
 
   void _setScreen(Screen? s) {
     setState(() {
       _screen = s;
-      // the demo behind the codex is a still image (see GameView below): no need to simulate it
-      if (!_realRun) _session.paused = s == Screen.codex;
+      // the demo behind the reading screens is a still image (see GameView below): no need to simulate it
+      if (!_realRun) _session.paused = _reading;
       if (s != Screen.menu) _saveMsg = null;
       final visible = s == null;
       if (visible != _touch.visible) {
@@ -267,7 +273,7 @@ class _GameShellState extends State<GameShell> {
     if (key == PhysicalKeyboardKey.keyM) _toggleMute();
     if (key == PhysicalKeyboardKey.f11) unawaited(toggleFullscreen());
     if (key == PhysicalKeyboardKey.f3) setState(() => _showPerf = !_showPerf);
-    if (key == PhysicalKeyboardKey.escape && _screen == Screen.chars) {
+    if (key == PhysicalKeyboardKey.escape && (_screen == Screen.chars || _screen == Screen.patchNotes)) {
       _setScreen(Screen.menu);
       return true;
     }
@@ -302,7 +308,30 @@ class _GameShellState extends State<GameShell> {
       ..muted = _sound.muted;
   }
 
-  Widget _volumeControl() => VolumeControl(volume: _sound.volume, muted: _sound.muted, onChanged: _setVolume, onToggleMute: _toggleMute);
+  Widget _settingsControls() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          VolumeControl(volume: _sound.volume, muted: _sound.muted, onChanged: _setVolume, onToggleMute: _toggleMute),
+          const SizedBox(width: Nf.s3),
+          IconButton(
+            tooltip: _renderer.winter ? 'Winter mode off' : 'Winter mode on',
+            isSelected: _renderer.winter,
+            icon: const Icon(Icons.ac_unit_rounded, size: 22),
+            style: IconButton.styleFrom(
+              foregroundColor: _renderer.winter ? const Color(0xffa5ecff) : Nf.faint,
+              backgroundColor: _renderer.winter ? const Color(0xff173954) : Nf.well,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Nf.rMd),
+                side: BorderSide(color: _renderer.winter ? const Color(0xff79d4ff) : Nf.line),
+              ),
+            ),
+            onPressed: () {
+              setState(() => _renderer.winter = !_renderer.winter);
+              widget.settings.winter = _renderer.winter;
+            },
+          ),
+        ],
+      );
 
   void _onPointerDown(PointerDownEvent e) {
     unawaited(_sound.unlock());
@@ -358,14 +387,20 @@ class _GameShellState extends State<GameShell> {
             _setScreen(Screen.chars);
           },
           onCodex: () => _setScreen(Screen.codex),
+          unreadPatch: widget.patches.isNotEmpty && widget.settings.lastPatch != widget.patches.first.id,
+          onPatchNotes: () {
+            if (widget.patches.isNotEmpty) widget.settings.lastPatch = widget.patches.first.id;
+            _setScreen(Screen.patchNotes);
+          },
           onExport: _exportSave,
           onImport: _importSave,
-          volume: _volumeControl(),
+          volume: _settingsControls(),
         ),
       Screen.chars => CharSelect(onPick: _startGame, onBack: () => _setScreen(Screen.menu)),
-      Screen.codex => CodexScreen(onBack: () => _setScreen(Screen.menu)),
+      Screen.patchNotes => PatchNotesScreen(patches: widget.patches, onBack: () => _setScreen(Screen.menu)),
+      Screen.codex => CodexScreen(winter: _renderer.winter, onBack: () => _setScreen(Screen.menu)),
       Screen.levelup when me.choices != null => LevelUpScreen(choices: me.choices!, player: me, touch: _touch.enabled, onChoose: _input.choose),
-      Screen.pause => PauseScreen(player: me, onResume: () => _setPaused(false), onQuit: _toMenu, volume: _volumeControl()),
+      Screen.pause => PauseScreen(player: me, onResume: () => _setPaused(false), onQuit: _toMenu, volume: _settingsControls()),
       Screen.over => GameOverScreen(
           state: s,
           onRetry: () => _startGame(_lastChar),
@@ -384,9 +419,9 @@ class _GameShellState extends State<GameShell> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // the codex covers nearly the whole screen: keep a still of the demo
+            // the reading screens cover nearly the whole screen: keep a still of the demo
             // behind it instead of drawing the world every frame
-            GameView(session: _session, onPointerDown: _onPointerDown, frozen: (_realRun && _screen != null) || _screen == Screen.codex),
+            GameView(session: _session, onPointerDown: _onPointerDown, frozen: (_realRun && _screen != null) || _reading),
             if (_touch.active && _realRun)
               ValueListenableBuilder(
                 valueListenable: _cooldowns,

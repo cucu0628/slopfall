@@ -100,7 +100,7 @@ void main() {
       ];
       killAndCollect(s);
       expect(s.pickups.any((pk) => pk.kind == 'chest'), isFalse);
-      expect(p.weapons, hasLength(maxSlots + 1));
+      expect(p.weapons, hasLength(maxWeaponSlots + 1));
       expect(p.weapons.any((w) => w.id == secretWeapon), isTrue);
       // it levels up like any weapon, but is never offered to someone who doesn't own it
       final offered = [for (var i = 0; i < 60; i++) ...rollChoices(s, p)];

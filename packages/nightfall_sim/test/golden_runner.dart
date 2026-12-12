@@ -83,6 +83,14 @@ GameState setupScenario(Map<String, Object?> sc) {
   return s;
 }
 
+/// Replay only the original upgrade pool. Adding choices changes weighted
+/// draws even when the new item is never picked. Only these test isolates
+/// use the legacy lists, never the game or current-content tests.
+void useTypeScriptPool() {
+  weaponIds.remove('void');
+  perkIds.removeWhere(const {'bloodlust', 'precision', 'shatter', 'afterimage'}.contains);
+}
+
 /// Runs the scenario; [onSample] gets every sampled fingerprint, [onSave]
 /// may replace the state with a restored save at `saveAt`.
 GameState runScenario(Map<String, Object?> sc, int sample, void Function(GameState s) onSample, {GameState Function(GameState s)? onSave}) {
@@ -90,7 +98,21 @@ GameState runScenario(Map<String, Object?> sc, int sample, void Function(GameSta
   final saveAt = sc['saveAt'] as int?;
   onSample(s);
   for (var i = 1; i <= (sc['ticks'] as int) && !s.gameOver; i++) {
-    step(s, {for (final p in s.players) p.id: botInput(s, p.id)});
+    final inputs = {for (final p in s.players) p.id: botInput(s, p.id)};
+    // The original solo replays only offered upgrades after six perks.
+    if (s.players.length == 1 && slottedPerks(s.players.single.perks) >= 6) {
+      final original = perkIds.toList();
+      try {
+        perkIds.retainWhere((id) => s.players.single.perks.any((k) => k.id == id));
+        step(s, inputs);
+      } finally {
+        perkIds
+          ..clear()
+          ..addAll(original);
+      }
+    } else {
+      step(s, inputs);
+    }
     if (saveAt == i) s = onSave != null ? onSave(s) : restore(roundTrip(snapshot(s, 1700000000000)))!;
     if (i % sample == 0 || s.gameOver) onSample(s);
   }

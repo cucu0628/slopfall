@@ -40,6 +40,7 @@ class _GameViewState extends State<GameView> with SingleTickerProviderStateMixin
   void _tick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
+    if (!widget.session.paused) widget.session.renderer.observeFrame(dt);
     widget.session.update(dt);
     if (!widget.frozen || _still.image == null) _frame.value++;
   }
