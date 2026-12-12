@@ -120,6 +120,23 @@ When tuning, measure instead of guessing: write a throwaway test that builds a p
 - Mobile matters: phones are played **in landscape only** (Android: `sensorLandscape` + immersive mode from start-up; web: `web/index.html` enters fullscreen and locks landscape on the first tap, `RotateHint` covers portrait where the lock fails). Check layouts at 844×390 and 740×360 with the UI snapshot test. Short screens (`Nf.compact(context)`, height < 520) get tighter layouts: cards in one row, Back beside the title, a hero strip instead of the hero grid.
 - Overlay performance: while an overlay covers a run, `GameView(frozen: true)` keeps one blurred image of the last frame instead of redrawing the world (no `BackdropFilter`). `Nf.lite` (touch platforms) drops the soft panel shadows. On the web, touch devices render at most 2 device pixels per CSS pixel (`index.html`).
 
+## Pull requests and in-game patch notes
+
+- Use `.github/pull_request_template.md`. For player-visible changes, choose a short English PR title that reads well as the update title and fill in `## Patch Notes` in English. Leave that section empty for internal changes.
+- Write one change per line. Use optional `###` headings to group changes and optional bold names at the start of bullets. Describe the effect on players. Keep implementation details, tests and unpublished ideas outside the public section. The next `#` or `##` heading ends it.
+
+```markdown
+## Patch Notes
+### Balance
+- **Ranger** Dash recovers sooner.
+
+## Testing
+```
+
+- Pages and release builds run `.github/actions/patch-notes/build_notes.py`. It includes merged PRs targeting `main` whose merge commits are in the build, newest first. The merge date and PR ID are automatic. The latest entry's ID controls the NEW badge. Edits to merged PRs appear on the next build.
+- Add future entries through PR descriptions. Keep `app/assets/patch_notes.json` as the offline Winter Update seed and keep generated history out of commits. Reserve the title `Winter Update` for that release. Its public notes replace the seed while preserving the seasonal header.
+- When changing the parser or PR template, run `python3 -m unittest discover -s .github/actions/patch-notes` from the repository root.
+
 ## Deployment and license
 
 - Every push to `main` runs `.github/workflows/deploy.yml` (tests → Flutter web build → GitHub Pages at asked.hu/slopfall). Pull requests run `.github/workflows/ci.yml`. A `v*` tag runs `release.yml` (Linux, Windows and Android builds attached to a GitHub release).
