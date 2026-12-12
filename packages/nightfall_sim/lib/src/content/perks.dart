@@ -202,6 +202,46 @@ final _defs = <PerkDef>[
     apply: (s, p) => s.burn += 0.08 * p,
   ),
   PerkDef(
+    id: 'bloodlust',
+    name: 'Bloodlust',
+    icon: '☠',
+    color: '#ff526e',
+    max: 5,
+    rarity: false,
+    desc: (_) => 'Kills grant +1% weapon speed for 3s. Each kill refreshes the timer. +5% cap per level.',
+    apply: (s, p) => s.bloodlustCap += 5 * p,
+  ),
+  PerkDef(
+    id: 'shatter',
+    name: 'Shatter',
+    icon: '❄',
+    color: '#72e4ff',
+    max: 5,
+    rarity: true,
+    desc: (m) => '+${_pct(10 * m)} damage against burning, slowed or frozen enemies',
+    apply: (s, p) => s.shatter += 0.1 * p,
+  ),
+  PerkDef(
+    id: 'precision',
+    name: 'Precision',
+    icon: '◉',
+    color: '#ffe784',
+    max: 5,
+    rarity: true,
+    desc: (m) => '+${_pct(20 * m)} critical damage (added to the base 200%)',
+    apply: (s, p) => s.critDamage += 0.2 * p,
+  ),
+  PerkDef(
+    id: 'afterimage',
+    name: 'Afterimage',
+    icon: '➶',
+    color: '#80f6cf',
+    max: 5,
+    rarity: true,
+    desc: (m) => '+${_pct(12 * m)} damage for 2s after dashing',
+    apply: (s, p) => s.afterimage += 0.12 * p,
+  ),
+  PerkDef(
     id: 'goldpurse',
     name: "Goldfang's Purse",
     icon: r'$',
@@ -226,7 +266,7 @@ final List<String> perkIds = [
     if (!d.unique) d.id,
 ];
 
-/// Owned perks that count against MAX_SLOTS.
+/// Owned perks that count against the regular slot limit.
 int slottedPerks(List<PerkInst> ks) => ks.where((k) => !perkDefs[k.id]!.unique).length;
 
 /// Endless stackable upgrades offered once every weapon and perk is maxed.

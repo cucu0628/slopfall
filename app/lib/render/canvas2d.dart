@@ -94,8 +94,12 @@ class Gradient2D {
     final ui.Shader created;
     if (!radial) {
       created = ui.Gradient.linear(Offset(x0, y0), Offset(x1, y1), colors, stops);
-    } else if (r0 <= 0 && x0 == x1 && y0 == y1) {
-      created = ui.Gradient.radial(Offset(x1, y1), r1, colors, stops);
+    } else if (x0 == x1 && y0 == y1 && r0 >= 0 && r0 < r1) {
+      // Concentric gradients only need a radial shader. Remap stops to
+      // preserve the flat centre without a two-point conical calculation.
+      final start = r0 / r1;
+      final radialStops = start == 0 ? stops : [for (final t in stops) start + (1 - start) * t];
+      created = ui.Gradient.radial(Offset(x1, y1), r1, colors, radialStops);
     } else {
       created = ui.Gradient.radial(Offset(x1, y1), r1, colors, stops, TileMode.clamp, null, Offset(x0, y0), r0);
     }

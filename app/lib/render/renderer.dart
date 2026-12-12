@@ -9,6 +9,7 @@ import 'canvas2d.dart';
 import 'effects.dart';
 import 'entities/allies.dart';
 import 'entities/enemies.dart';
+import 'entities/enemy_sprites.dart';
 import 'entities/hostile.dart';
 import 'entities/pickups.dart';
 import 'entities/projectiles.dart';
@@ -38,7 +39,36 @@ class Renderer {
   double camX = 0;
   double camY = 0;
   final WorldRenderer _world = WorldRenderer();
+  final EnemySprites _sprites = EnemySprites();
+
+  bool get winter => _world.winter;
+  set winter(bool value) {
+    if (value == winter) return;
+    _world.winter = value;
+    minimap.winter = value;
+    _sprites.clear();
+  }
+
   final Minimap minimap = Minimap();
+
+  // Average over a second to ignore individual stalls. Require sustained
+  // recovery before restoring the expensive decorative passes.
+  bool reducedEffects = false;
+  double _sampleTime = 0;
+  int _samples = 0, _fastWindows = 0;
+
+  void observeFrame(double seconds) {
+    if (seconds <= 0 || seconds > 0.15) return;
+    _sampleTime += seconds;
+    _samples++;
+    if (_sampleTime < 1) return;
+    final fps = _samples / _sampleTime;
+    _fastWindows = fps >= 55 ? _fastWindows + 1 : 0;
+    if (fps < 45) reducedEffects = true;
+    if (_fastWindows >= 5) reducedEffects = false;
+    _sampleTime = 0;
+    _samples = 0;
+  }
 
   /// Device pixels per logical pixel (set by the game view).
   double dpr = 1;
@@ -103,8 +133,18 @@ class Renderer {
     _mark('setup');
     _world.profile = profile;
     _world.drawGround(ctx, seed, minX, minY, maxX, maxY, scale * dpr, maxGroundRes);
+    if (winter && !reducedEffects) {
+      ctx.canvas.save();
+      ctx.canvas.translate(camX + shx - w / (2 * sc), camY + shy - h / (2 * sc));
+      _world.drawSnow(ctx, w / sc, h / sc, t);
+      ctx.canvas.restore();
+    }
     _mark('ground');
 
+    // Vortices stay beneath hostile telegraphs and all combatants.
+    for (final z in s.zones) {
+      if ((z.kind == 'vortex' || z.kind == 'singularity') && z.delay <= 0 && vis(z.x, z.y, z.r)) drawZone(ctx, z, t);
+    }
     // ground telegraphs
     for (final hz in s.hazards) {
       if (hz.kind == 'slam' || hz.kind == 'skyfall' || hz.kind == 'coin') drawHazard(ctx, hz, t);
@@ -168,8 +208,9 @@ class Renderer {
     _mark('telegraphs/obstacles/lights');
     // glow under pickups and enemies
     ctx.globalCompositeOperation = 'lighter';
-    _world.drawLightGlows(ctx, seed, minX, minY, maxX, maxY, t);
+    if (!reducedEffects) _world.drawLightGlows(ctx, seed, minX, minY, maxX, maxY, t);
     for (final pk in s.pickups) {
+      if (reducedEffects && pk.kind == 'xp') continue;
       final x = _lerp(pk.px, pk.x, alpha), y = _lerp(pk.py, pk.y, alpha);
       if (!vis(x, y)) continue;
       glow(ctx, pickupColor(pk), x, y, pk.kind == 'chest' || pk.kind == 'relic' ? 50 : (pk.kind == 'xp' ? 16 : 26), 0.6);
@@ -195,19 +236,27 @@ class Renderer {
       if (z.kind == 'nova' || z.kind == 'nova2' || z.kind == 'nova3' || z.kind == 'bash' || z.kind == 'raise') drawZone(ctx, z, t);
     }
     for (final tu in s.turrets) {
-      if (vis(tu.x, tu.y)) drawTurret(ctx, tu, t);
+      if (!vis(tu.x, tu.y)) continue;
+      final owner = findPlayer(s, tu.owner);
+      final evo = owner?.weapons.where((w) => w.id == 'turret').firstOrNull?.evo ?? '';
+      drawTurret(ctx, tu, t, evo, owner != null && isOverclocked(owner));
     }
 
     _mark('glows+pickups+zones');
+    final crowded = s.enemies.length >= 100;
+    ctx.imageSmoothingQuality = 'low';
     // enemies, nearest local player provides the facing direction
     for (final e in s.enemies) {
       final x = _lerp(e.px, e.x, alpha), y = _lerp(e.py, e.y, alpha);
       if (!vis(x, y, e.radius * 2)) continue;
       final dx = me.x - x, dy = me.y - y;
+      final time = t + e.id * 0.1;
+      if (crowded && _sprites.draw(ctx, e, x, y, time, dx, dy, winter)) continue;
       var d = hypot(dx, dy);
       if (d == 0) d = 1;
-      drawEnemy(ctx, e, x, y, t + e.id * 0.1, dx / d, dy / d);
+      drawEnemy(ctx, e, x, y, time, dx / d, dy / d, winter: winter);
     }
+    ctx.imageSmoothingQuality = 'medium';
     for (final m in s.minions) {
       drawMinion(ctx, m, _lerp(m.px, m.x, alpha), _lerp(m.py, m.y, alpha), t);
     }
@@ -239,17 +288,20 @@ class Renderer {
     }
 
     _mark('canopies+projectiles');
-    // additive glow on top of projectiles
+    // Keep hostile shots prominent even when decorative effects are reduced.
     ctx.globalCompositeOperation = 'lighter';
-    for (final pr in s.projectiles) {
-      final x = _lerp(pr.px, pr.x, alpha), y = _lerp(pr.py, pr.y, alpha);
-      if (vis(x, y)) glow(ctx, projectileColor(pr.kind), x, y, pr.radius * 3.2, 0.55);
+    if (!reducedEffects) {
+      for (final pr in s.projectiles) {
+        final x = _lerp(pr.px, pr.x, alpha), y = _lerp(pr.py, pr.y, alpha);
+        if (vis(x, y)) glow(ctx, projectileColor(pr.kind), x, y, pr.radius * 3.2, 0.55);
+      }
     }
     for (final b in s.eprojectiles) {
       final x = _lerp(b.px, b.x, alpha), y = _lerp(b.py, b.y, alpha);
       if (vis(x, y)) glow(ctx, eprojColor(b.kind), x, y, b.r * 3.5, 0.6);
     }
     for (final p in fx.particles) {
+      if (!vis(p.x, p.y)) continue;
       ctx.globalAlpha = math.max(0, p.life / p.max);
       ctx.fillStyle = p.color;
       ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
@@ -269,7 +321,12 @@ class Renderer {
     _mark('proj glows+particles+rings');
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
-    for (final ft in fx.texts) {
+    final firstNumber = reducedEffects ? fx.texts.length - 24 : 0;
+    for (var i = 0; i < fx.texts.length; i++) {
+      final ft = fx.texts[i];
+      // Retain player damage, healing, dodge and other status messages.
+      if (i < firstNumber && (ft.color == '#ffffff' || ft.color == '#ff9a3d' || ft.color == '#ffd166')) continue;
+      if (!vis(ft.x, ft.y)) continue;
       final k = ft.life / ft.max;
       ctx.globalAlpha = math.min(1, k * 2);
       ctx.font = 'bold ${jsNum(ft.size)}px system-ui, sans-serif';
@@ -283,7 +340,7 @@ class Renderer {
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     _mark('float texts');
-    _world.drawVignette(ctx, w, h);
+    if (!reducedEffects) _world.drawVignette(ctx, w, h);
     if (hud) drawHud(ctx, this, s, me, fx);
     _mark('hud+minimap');
     ctx.dispose();
@@ -300,6 +357,7 @@ class Renderer {
   }
 
   void dispose() {
+    _sprites.clear();
     _world.dispose();
     minimap.dispose();
   }

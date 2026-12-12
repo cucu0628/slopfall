@@ -10,6 +10,36 @@ import 'shared.dart';
 void drawZone(Ctx2D ctx, Zone z, double t) {
   final k = z.maxLife > 0 ? math.max(0.0, z.life / z.maxLife) : 0.0;
   switch (z.kind) {
+    case 'vortex':
+    case 'singularity':
+      final big = z.kind == 'singularity';
+      final color = big ? '#e08aff' : '#aa89ff';
+      final core = z.r * (0.14 + 0.05 * k);
+      ctx.fillStyle = withAlpha('#281443', 0.34);
+      circle(ctx, z.x, z.y, z.r);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(color, 0.55);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      for (var i = 0; i < 3; i++) {
+        final phase = (t * 1.4 + i / 3) % 1;
+        final a = -t * 3 + i * tau / 3;
+        ctx.strokeStyle = withAlpha(color, 0.25 + phase * 0.6);
+        ctx.lineWidth = 2 + phase * 3;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, core + (z.r - core) * (1 - phase), a, a + 3.8);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#090418';
+      circle(ctx, z.x, z.y, core);
+      ctx.fill();
+      ctx.strokeStyle = '#ead9ff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(z.x, z.y, core * 1.8, core * 0.32, -0.4, 0, tau);
+      ctx.stroke();
     case 'slash':
     case 'slash3':
       final a0 = z.ang - z.arc / 2, a1 = z.ang + z.arc / 2;

@@ -28,6 +28,19 @@ final Map<String, List<int>> _rgb = {
 /// while the old one is still shown, and drawn as one colour mesh; static
 /// obstacles are recorded once per refresh. Nothing here stalls a frame.
 class Minimap {
+  bool _winter = false;
+  set winter(bool value) {
+    if (_winter == value) return;
+    _winter = value;
+    _job = null;
+    _mesh?.dispose();
+    _mesh = null;
+  }
+
+  Float32List _dots = Float32List(1024);
+  final Paint _dotPaint = Paint()
+    ..color = const Color.fromRGBO(255, 80, 90, 0.85)
+    ..strokeWidth = 2;
   ui.Vertices? _mesh;
   ui.Picture? _obstacles;
   double _obstaclesK = 0;
@@ -40,14 +53,14 @@ class Minimap {
   static final int _n = ((_half * 2) / _sample).ceil();
 
   bool _needsRefresh(int seed, Player me) =>
-      seed != _seed || !((me.x - _tx).abs() <= _margin * 0.5) || !((me.y - _ty).abs() <= _margin * 0.5);
+      _mesh == null || seed != _seed || !((me.x - _tx).abs() <= _margin * 0.5) || !((me.y - _ty).abs() <= _margin * 0.5);
 
   void _advance(int budget) {
     final j = _job!;
     final n = _n;
     while (budget-- > 0 && j.next < n * n) {
       final i = j.next % n, k = j.next ~/ n;
-      final rgb = _rgb[biomeAt(j.seed, j.cx - _half + (i + 0.5) * _sample, j.cy - _half + (k + 0.5) * _sample)]!;
+      final rgb = (_winter ? winterBiomeRgb : _rgb)[biomeAt(j.seed, j.cx - _half + (i + 0.5) * _sample, j.cy - _half + (k + 0.5) * _sample)]!;
       j.colors[j.next] = (0xe6 << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]; // 90 % opaque
       j.next++;
     }
@@ -149,17 +162,20 @@ class Minimap {
       ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
 
-    // enemies
+    // Batch regular enemies and keep elite markers above the crowd.
+    if (_dots.length < s.enemies.length * 2) _dots = Float32List(s.enemies.length * 4);
+    var n = 0;
     for (final e in s.enemies) {
-      if (e.boss) continue;
+      if (e.boss || e.elite) continue;
+      _dots[n++] = cx + (e.x - me.x) * k;
+      _dots[n++] = cy + (e.y - me.y) * k;
+    }
+    if (n > 0) ctx.canvas.drawRawPoints(ui.PointMode.points, Float32List.sublistView(_dots, 0, n), _dotPaint);
+    ctx.fillStyle = '#ffd166';
+    for (final e in s.enemies) {
+      if (!e.elite || e.boss) continue;
       final (ex, ey) = map(e.x, e.y);
-      if (e.elite) {
-        ctx.fillStyle = '#ffd166';
-        ctx.fillRect(ex - 2.5, ey - 2.5, 5, 5);
-      } else {
-        ctx.fillStyle = 'rgba(255,80,90,0.85)';
-        ctx.fillRect(ex - 1, ey - 1, 2, 2);
-      }
+      ctx.fillRect(ex - 2.5, ey - 2.5, 5, 5);
     }
     for (final e in s.enemies) {
       if (!e.boss) continue;

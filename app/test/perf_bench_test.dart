@@ -1,4 +1,4 @@
-// Frame cost breakdown of a heavy scene (wave 20, two bosses, hundreds of
+// Frame cost breakdown of a heavy scene (wave 30, multiple bosses, hundreds of
 // enemies). Not a pass/fail test: prints where the time goes.
 //   flutter test test/perf_bench_test.dart --reporter expanded
 
@@ -22,10 +22,12 @@ void main() {
       await warmUpIconGlyphs();
       final r = Renderer()
         ..resize(1920, 1080)
+        ..winter = const bool.fromEnvironment('WINTER')
+        ..reducedEffects = const bool.fromEnvironment('REDUCED')
         ..dpr = 1;
       final s = Session('engineer', r, input: Input(TouchState()), initial: createGame(5, [const PlayerSetup(localId, 'engineer')], godMode: true));
       s.state.enemies = [];
-      startWave(s.state, 20);
+      startWave(s.state, 30);
       final p = s.state.players[0];
       // weapons that hit a lot (projectiles, damage numbers) but kill slowly,
       // so the screen fills up with enemies
@@ -43,12 +45,18 @@ void main() {
           ..add((i ~/ 120) % 2 == 0 ? PhysicalKeyboardKey.keyD : PhysicalKeyboardKey.keyW);
         if (p.choices != null) s.input!.choose(0);
         s.update(1 / 60);
-        if (i % 4 == 0) s.paint(ui.Canvas(ui.PictureRecorder()));
+        if (i % 4 == 0) {
+          final rec = ui.PictureRecorder();
+          s.paint(ui.Canvas(rec));
+          rec.endRecording().dispose();
+        }
+        // Let asynchronous tile rasterization complete as in the actual game.
+        if (i % 60 == 0) await Future<void>.delayed(Duration.zero);
       }
       final prof = <String, int>{};
       r.profile = prof;
       final sim = Stopwatch(), draw = Stopwatch(), raster = Stopwatch();
-      const frames = 300;
+      const frames = 300, sampleEvery = 10;
       var worst = 0;
       for (var i = 0; i < frames; i++) {
         s.input!.keys
@@ -65,7 +73,7 @@ void main() {
         final pic = rec.endRecording();
         draw.stop();
         worst = (draw.elapsedMicroseconds - t0) > worst ? draw.elapsedMicroseconds - t0 : worst;
-        if (i % 60 == 0) {
+        if (i % sampleEvery == 0) {
           raster.start();
           final img = await pic.toImage(1920, 1080);
           raster.stop();
@@ -90,7 +98,8 @@ void main() {
         print('  ${e.key.padRight(28)} ${(e.value / frames / 1000).toStringAsFixed(2)} ms   worst ${((r.profileWorst[e.key] ?? 0) / 1000).toStringAsFixed(1)} ms');
       }
       // ignore: avoid_print
-      print('software raster ${(raster.elapsedMicroseconds / 5 / 1000).toStringAsFixed(1)} ms/frame (CPU, not the GPU path)');
+      print('software raster ${(raster.elapsedMicroseconds * sampleEvery / frames / 1000).toStringAsFixed(1)} ms/frame (CPU, not the GPU path)');
+      r.dispose();
     });
   }, timeout: const Timeout(Duration(minutes: 5)));
 }

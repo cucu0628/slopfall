@@ -22,8 +22,14 @@ bool isRaging(Player p) => p.charId == 'berserker' && p.abilityT > 0;
 
 bool isOverclocked(Player p) => p.charId == 'engineer' && p.abilityT > 0;
 
+const double bloodlustDuration = 3;
+const double afterimageDuration = 2;
+
+double attackRate(Player p) => 1 + p.bloodlustStacks * 0.01;
+
 double playerDmgMult(Player p) {
   var m = p.stats.might;
+  if (p.afterimageT > 0) m *= 1 + p.stats.afterimage;
   if (p.charId == 'berserker') m *= 1 + 0.5 * (1 - p.hp / p.stats.maxHp);
   if (isRaging(p)) m *= 1.3 + 0.1 * (p.abilityLevel - 1);
   return m;
@@ -88,8 +94,9 @@ bool damageEnemy(
   var crit = false;
   if (owner != null) {
     dmg *= playerDmgMult(owner);
+    if (e.burnT > 0 || (e.slowT > 0 && e.slowAmt > 0)) dmg *= 1 + owner.stats.shatter;
     if (!dot && rand(s) < owner.stats.crit) {
-      dmg *= 2;
+      dmg *= owner.stats.critDamage;
       crit = true;
     }
   }
@@ -139,6 +146,10 @@ void killEnemy(GameState s, Enemy e, Player? owner) {
   s.kills++;
   if (owner != null) {
     owner.kills++;
+    if (owner.stats.bloodlustCap > 0) {
+      owner.bloodlustStacks = math.min(owner.bloodlustStacks + 1, owner.stats.bloodlustCap.toInt());
+      owner.bloodlustT = bloodlustDuration;
+    }
     if (owner.charId == 'necro' && owner.healBudget >= 1) {
       owner.healBudget -= 1;
       healPlayer(s, owner, 1);

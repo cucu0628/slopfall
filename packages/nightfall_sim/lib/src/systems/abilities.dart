@@ -115,6 +115,7 @@ void _dash(GameState s, Player p, InputCmd cmd) {
   dx /= d;
   dy /= d;
   const speed = 1000.0, time = 0.22;
+  if (p.stats.afterimage > 0) p.afterimageT = afterimageDuration;
   p.dashT = time;
   p.dashX = dx * speed;
   p.dashY = dy * speed;
@@ -163,7 +164,5 @@ void _raiseDead(GameState s, Player p) {
 
 void _overclock(GameState s, Player p) {
   p.abilityT = abilityDuration(p);
-  for (var i = 0; i < p.abilityLevel; i++) {
-    placeTurret(s, p, p.abilityT);
-  }
+  regroupTurrets(s, p);
 }

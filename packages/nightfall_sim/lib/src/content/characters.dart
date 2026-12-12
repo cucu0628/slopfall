@@ -120,7 +120,7 @@ const _defs = <CharacterDef>[
     mods: {'area': 0.15},
     ability: AbilityDef(
       name: 'Overclock',
-      desc: 'Turrets fire 3x faster for 6s and deploys a bonus turret.',
+      desc: 'Regroup all turrets, add a bonus turret and fire 3× faster for 6s.',
       cd: 14,
       upgrade: '+1s duration, +1 bonus turret, -6% cooldown',
     ),

@@ -29,12 +29,16 @@ The game used to be a TypeScript + Canvas 2D web app; that version is kept on th
 ## Controls
 WASD / arrows move · mouse aims · Space or right click uses your hero's ability · Shift dashes · 1–3 picks a level-up · Esc pauses · M mutes · F11 fullscreen (desktop and web).
 
+The snowflake next to the volume slider toggles winter scenery and enemy outfits in the main menu and during pause. The game remembers this setting across runs. Press F3 to see frame timing. Below 45 FPS, the game automatically reduces decorative effects until performance recovers.
+
 On phones and tablets on-screen controls appear automatically: drag on the left half to move (aiming is automatic), ★ ability, » dash, ❚❚ pause.
 
 ## Content
-- **6 heroes**, each with a starting weapon, a passive and an active ability (Knight, Mage, Ranger, Necromancer, Engineer, Berserker).
-- **10 weapons** (8 levels each). At max level a chest unlocks an **evolution**; five weapons have two evolution paths (each needs a different perk) and the player picks one.
-- **14 perks** (incl. Vampirism lifesteal and Ignite burn); level-ups can roll **Rare** (×1.4) or **Epic** (×1.8) strength. Max 6 weapon + 6 perk slots.
+- **7 heroes**, each with a starting weapon, a passive and an active ability (Knight, Mage, Ranger, Necromancer, Engineer, Berserker, Snowman).
+- **11 weapons** (8 levels each). At max level a chest unlocks an **evolution**; six weapons have two evolution paths (each needs a different perk) and the player picks one.
+- **Turret** relocates near its owner when left behind. Engineer’s Overclock immediately regroups the full formation, adds temporary sentries and triples their firing rate.
+- **Void Orb** pulls enemies together and bursts. Evolve it with Area for Singularity or Duration for Event Horizon. Bosses take damage but resist the pull.
+- **18 perks** (including Bloodlust, Shatter, Precision and Afterimage); level-ups can roll **Rare** (×1.4) or **Epic** (×1.8) strength. Max 6 weapon + 7 perk slots.
 - The current run is **saved** (every few seconds and when the app is hidden or closed) and can be continued from the main menu. Saves can be **exported to a file and imported** (e.g. to move a run to another device).
 - The main menu has a **Codex** describing every enemy and boss.
 - Heroes gain **+5 max HP after every 5th wave**, even without HP perks.

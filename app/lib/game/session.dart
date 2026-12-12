@@ -115,6 +115,7 @@ class Session {
     real = math.min(0.1, real);
     final s = state;
     if (!paused) {
+      fx.reducedEffects = renderer.reducedEffects;
       _acc += real;
       var n = 0;
       while (_acc >= dt60 && n < 5) {

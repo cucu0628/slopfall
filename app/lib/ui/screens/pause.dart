@@ -38,6 +38,10 @@ class PauseScreen extends StatelessWidget {
       ('Duration', pct(st.duration - 1)),
       ('Amount', '+${jsNum(st.amount)}'),
       ('Crit chance', '${roundInt(st.crit * 100)}%'),
+      if (st.critDamage > 2) ('Crit damage', '${roundInt(st.critDamage * 100)}%'),
+      if (st.bloodlustCap > 0) ('Bloodlust', '+${p.bloodlustStacks}% / ${roundInt(st.bloodlustCap)}%'),
+      if (st.shatter > 0) ('Shatter', pct(st.shatter)),
+      if (st.afterimage > 0) ('Afterimage', '${pct(st.afterimage)} · ${p.afterimageT.toStringAsFixed(1)}s'),
       ('Ignite chance', '${roundInt(st.burn * 100)}%'),
     ];
     final c = characterDefs[p.charId]!;

@@ -59,6 +59,25 @@ void main() {
       await frames(tester, 60);
       await shot(tester, '${tag}_menu');
 
+      expect(find.text('NEW'), tag == 'wide' ? findsOneWidget : findsNothing);
+      await tester.tap(find.text('PATCH NOTES'), kind: kind);
+      await frames(tester);
+      expect(find.text('Winter Update'), findsOneWidget);
+      await shot(tester, '${tag}_patch');
+      await tester.scrollUntilVisible(find.text('Art & performance'), 180);
+      await frames(tester);
+      expect(find.text('Art & performance').hitTestable(), findsOneWidget);
+      if (tag == 'wide') {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      } else {
+        await tester.tap(find.text('BACK'), kind: kind);
+      }
+      await frames(tester);
+      expect(find.text('NEW'), findsNothing);
+      expect(Settings(storage.store).winter, isFalse);
+      await tester.tap(find.byIcon(Icons.ac_unit_rounded), kind: kind);
+      await frames(tester, 2);
+      expect(Settings(storage.store).winter, isTrue);
       await tester.tap(find.text('NEW RUN'), kind: kind);
       await frames(tester);
       await shot(tester, '${tag}_chars');
@@ -81,6 +100,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await frames(tester);
       await shot(tester, '${tag}_pause');
+      final toggle = find.byIcon(Icons.ac_unit_rounded);
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle, kind: kind);
+      await frames(tester, 2);
+      expect(Settings(storage.store).winter, isFalse);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await frames(tester, 10);
 
@@ -96,19 +120,35 @@ void main() {
 
       await tester.tap(find.text('MAIN MENU'), kind: kind);
       await frames(tester, 20);
-      await tester.runAsync(() => codexPortraitBytes('bat'));
+      final classic = await tester.runAsync(() => codexPortraitBytes('bat'));
+      final snowy = await tester.runAsync(() => codexPortraitBytes('bat', winter: true));
+      expect(classic, isNotNull);
+      expect(snowy, isNotNull);
+      expect(snowy, isNot(equals(classic)));
+      await tester.tap(find.byIcon(Icons.ac_unit_rounded), kind: kind);
+      await frames(tester, 2);
       await tester.tap(find.text('CODEX'), kind: kind);
-      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+
       await frames(tester, 20);
-      await shot(tester, '${tag}_codex');
+      expect(find.byIcon(Icons.ac_unit_rounded), findsWidgets);
+      expect(find.byType(RawImage), findsWidgets);
+      await shot(tester, '${tag}_codex_winter');
       // the hero and weapon chapters, then back to the first page for the next size
       for (final (tab, name) in [('HEROES', 'codex_hero'), ('ARSENAL', 'codex_weapon'), ('CREATURES', '')]) {
         await tester.tap(find.text(tab), kind: kind);
         await frames(tester, 20);
         if (name.isNotEmpty) await shot(tester, '${tag}_$name');
       }
-      await tester.tap(find.text('BACK'), kind: kind, warnIfMissed: false);
+      await tester.ensureVisible(find.text('BACK'));
+      await frames(tester, 2);
+      await tester.tap(find.text('BACK'), kind: kind);
       await frames(tester, 20);
+      await tester.tap(find.byIcon(Icons.ac_unit_rounded), kind: kind);
+      await frames(tester, 2);
+      await tester.tap(find.text('CODEX'), kind: kind);
+      await frames(tester, 20);
+      expect(find.byIcon(Icons.ac_unit_rounded), findsNothing);
+      await shot(tester, '${tag}_codex');
       await tester.pumpWidget(const SizedBox());
       await frames(tester, 5);
     }

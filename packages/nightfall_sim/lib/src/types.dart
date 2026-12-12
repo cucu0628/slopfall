@@ -56,6 +56,10 @@ class Stats {
   double duration = 1;
   double amount = 0;
   double crit = 0.05;
+  double critDamage = 2;
+  double bloodlustCap = 0;
+  double shatter = 0;
+  double afterimage = 0;
   double growth = 1;
   double lifesteal = 0; // fraction of damage dealt healed
   double lifestealCap = 0; // max lifesteal healing per second, as a fraction of max HP
@@ -68,6 +72,7 @@ class Stats {
 
   static const keys = [
     'might', 'cooldown', 'speed', 'maxHp', 'regen', 'armor', 'magnet', 'area', 'duration', 'amount', 'crit', //
+    'critDamage', 'bloodlustCap', 'shatter', 'afterimage',
     'growth', 'lifesteal', 'lifestealCap', 'dr', 'burn', 'gemDouble', 'maxHpMul',
   ];
 
@@ -83,6 +88,10 @@ class Stats {
     'duration' => duration,
     'amount' => amount,
     'crit' => crit,
+    'critDamage' => critDamage,
+    'bloodlustCap' => bloodlustCap,
+    'shatter' => shatter,
+    'afterimage' => afterimage,
     'growth' => growth,
     'lifesteal' => lifesteal,
     'lifestealCap' => lifestealCap,
@@ -117,6 +126,14 @@ class Stats {
         amount = v;
       case 'crit':
         crit = v;
+      case 'critDamage':
+        critDamage = v;
+      case 'bloodlustCap':
+        bloodlustCap = v;
+      case 'shatter':
+        shatter = v;
+      case 'afterimage':
+        afterimage = v;
       case 'growth':
         growth = v;
       case 'lifesteal':
@@ -264,6 +281,9 @@ class Player implements Moving {
   double abilityT = 0; // remaining time of an active ability effect
   double invuln = 0;
   double hurtT = 0;
+  double bloodlustT = 0;
+  int bloodlustStacks = 0;
+  double afterimageT = 0;
   double dashT = 0;
   double dashX = 0;
   double dashY = 0;
@@ -297,6 +317,7 @@ class Player implements Moving {
     'weapons': [for (final w in weapons) w.toJson()],
     'perks': [for (final k in perks) k.toJson()],
     'abilityLevel': abilityLevel, 'abilityCd': abilityCd, 'abilityMaxCd': abilityMaxCd, 'abilityT': abilityT,
+    'bloodlustT': bloodlustT, 'bloodlustStacks': bloodlustStacks, 'afterimageT': afterimageT,
     'invuln': invuln, 'hurtT': hurtT, 'dashT': dashT, 'dashX': dashX, 'dashY': dashY, 'dashCd': dashCd,
     'dashMaxCd': dashMaxCd, 'bonus': {...bonus}, 'vigorHp': vigorHp, 'healBudget': healBudget,
     'lsBudget': lsBudget, 'idleT': idleT, 'anchorX': anchorX, 'anchorY': anchorY, 'skyfallCd': skyfallCd,
@@ -328,6 +349,9 @@ class Player implements Moving {
       ..abilityT = jnum(m['abilityT'])
       ..invuln = jnum(m['invuln'])
       ..hurtT = jnum(m['hurtT'])
+      ..bloodlustT = jnum(m['bloodlustT'])
+      ..bloodlustStacks = jint(m['bloodlustStacks'])
+      ..afterimageT = jnum(m['afterimageT'])
       ..dashT = jnum(m['dashT'])
       ..dashX = jnum(m['dashX'])
       ..dashY = jnum(m['dashY'])
