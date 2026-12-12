@@ -13,6 +13,7 @@ import 'audio/sound.dart';
 import 'game/input.dart';
 import 'game/session.dart';
 import 'game/touch.dart';
+import 'patch_notes.dart';
 import 'platform/window.dart';
 import 'render/renderer.dart';
 import 'storage/run_storage.dart';
@@ -39,17 +40,18 @@ enum Screen { menu, chars, codex, patchNotes, levelup, pause, over }
 class NightfallApp extends StatelessWidget {
   final RunStorage storage;
   final Settings settings;
+  final List<Patch> patches;
   final bool audio;
   /// Linux / Windows: draw our own title bar (the system one is hidden).
   final bool windowFrame;
-  const NightfallApp({super.key, required this.storage, required this.settings, this.audio = true, this.windowFrame = false});
+  const NightfallApp({super.key, required this.storage, required this.settings, required this.patches, this.audio = true, this.windowFrame = false});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Nightfall Survivors',
         debugShowCheckedModeBanner: false,
         theme: nightfallTheme(),
-        home: GameShell(storage: storage, settings: settings, audio: audio),
+        home: GameShell(patches: patches, storage: storage, settings: settings, audio: audio),
         builder: windowFrame ? (context, child) => WindowFrame(child: child!) : null,
       );
 }
@@ -57,8 +59,9 @@ class NightfallApp extends StatelessWidget {
 class GameShell extends StatefulWidget {
   final RunStorage storage;
   final Settings settings;
+  final List<Patch> patches;
   final bool audio;
-  const GameShell({super.key, required this.storage, required this.settings, this.audio = true});
+  const GameShell({super.key, required this.storage, required this.settings, required this.patches, this.audio = true});
 
   @override
   State<GameShell> createState() => _GameShellState();
@@ -384,9 +387,9 @@ class _GameShellState extends State<GameShell> {
             _setScreen(Screen.chars);
           },
           onCodex: () => _setScreen(Screen.codex),
-          unreadPatch: widget.settings.lastPatch != patches.first.id,
+          unreadPatch: widget.patches.isNotEmpty && widget.settings.lastPatch != widget.patches.first.id,
           onPatchNotes: () {
-            widget.settings.lastPatch = patches.first.id;
+            if (widget.patches.isNotEmpty) widget.settings.lastPatch = widget.patches.first.id;
             _setScreen(Screen.patchNotes);
           },
           onExport: _exportSave,
@@ -394,7 +397,7 @@ class _GameShellState extends State<GameShell> {
           volume: _settingsControls(),
         ),
       Screen.chars => CharSelect(onPick: _startGame, onBack: () => _setScreen(Screen.menu)),
-      Screen.patchNotes => PatchNotesScreen(onBack: () => _setScreen(Screen.menu)),
+      Screen.patchNotes => PatchNotesScreen(patches: widget.patches, onBack: () => _setScreen(Screen.menu)),
       Screen.codex => CodexScreen(winter: _renderer.winter, onBack: () => _setScreen(Screen.menu)),
       Screen.levelup when me.choices != null => LevelUpScreen(choices: me.choices!, player: me, touch: _touch.enabled, onChoose: _input.choose),
       Screen.pause => PauseScreen(player: me, onResume: () => _setPaused(false), onQuit: _toMenu, volume: _settingsControls()),

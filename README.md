@@ -26,6 +26,27 @@ Every push to `main` runs `.github/workflows/deploy.yml`: it runs the tests, bui
 
 The game used to be a TypeScript + Canvas 2D web app; that version is kept on the `legacy/typescript` branch. Saves carry over: on the same website the old save slot is picked up automatically, and exported save files can be imported on any platform.
 
+## In-game patch notes
+
+Use the optional section in the PR template. The PR title becomes the update title.
+Write one change per line. Subheadings and bold item names are optional.
+
+```markdown
+## Patch Notes
+### Balance
+- **Ranger** Dash recovers sooner.
+- Adjusted the early waves.
+
+## Testing
+```
+
+The next level-one or level-two heading ends the public text. Leave the section
+empty for internal work. Pages and tagged builds collect merged PRs targeting
+main whose merge commits are in the build. They bundle the notes newest first,
+so the game works offline. Editing a merged PR takes effect on the next build.
+Local builds include the original Winter Update. A PR titled `Winter Update`
+with public notes replaces that entry in published builds.
+
 ## Controls
 WASD / arrows move · mouse aims · Space or right click uses your hero's ability · Shift dashes · 1–3 picks a level-up · Esc pauses · M mutes · F11 fullscreen (desktop and web).
 

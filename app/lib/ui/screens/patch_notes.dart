@@ -2,48 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../patch_notes.dart';
 import '../canvas_view.dart';
 import '../theme.dart';
 
-// Prepend releases with a unique, stable id. The first id drives the menu badge.
-typedef Patch = ({String id, String title, String hero, List<(String, List<(String, String)>)> sections});
-
-const patches = <Patch>[
-  (
-    id: 'winter',
-    title: 'Winter Update',
-    hero: 'snowman',
-    sections: [
-      ('Winter theme', [
-        ('Snowflake', 'Tap the snowflake in the main menu or pause screen to switch winter on or off. The game remembers your choice.'),
-        ('Across the map', 'Snow covers the trees, puddles freeze over and enemies dress for the cold. The minimap and Codex change with the season.'),
-      ]),
-      ('New weapon · Void Orb', [
-        ('Vortex', 'Pull enemies together, hit them every 0.3 seconds and finish with a 4× burst. Bosses resist the pull but still take damage.'),
-        ('Evolutions', 'At level 8, pair the orb with Area for a larger, stronger Singularity or Duration for three staggered Event Horizon vortices.'),
-      ]),
-      ('Seven perk slots · Four new perks', [
-        ('Extra slot', 'Every hero can equip seven perks, up from six. You still have six weapon slots.'),
-        ('Bloodlust', 'Each kill adds 1% weapon speed and refreshes the 3-second timer. Each level raises the cap by 5%.'),
-        ('Shatter', 'Deal 10% more damage to burning, slowed or frozen enemies.'),
-        ('Precision', 'Raise critical damage from 200% to 220% with the first upgrade.'),
-        ('Afterimage', 'Deal 12% more damage for 2 seconds after a dash.'),
-      ]),
-      ('Engineer & Turret rework', [
-        ('Turret', 'Base damage rises from 8 to 12. Turrets deploy faster, pierce enemies and regroup when you move away. Haste speeds up fire and Area widens shots.'),
-        ('Overclock', 'Instantly deploy a ring of turrets with one extra turret per ability level. They fire at triple speed for 6 seconds at level 1.'),
-      ]),
-      ('Art & performance', [
-        ('Enemy art', 'Seven enemies got a visual refresh, including the Bat, Charger and Shaman. Look for sharper portraits in the Codex.'),
-        ('Late waves', 'Crowds and the minimap take less work to draw. When frame rates drop, cosmetic effects scale back until performance recovers. Attack warnings stay visible.'),
-      ]),
-    ],
-  ),
-];
-
 class PatchNotesScreen extends StatelessWidget {
+  final List<Patch> patches;
   final VoidCallback onBack;
-  const PatchNotesScreen({super.key, required this.onBack});
+  const PatchNotesScreen({super.key, required this.patches, required this.onBack});
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +39,11 @@ class PatchNotesScreen extends StatelessWidget {
                     primary: true,
                     padding: EdgeInsets.zero,
                     children: [
+                      if (patches.isEmpty)
+                        Padding(
+                          padding: EdgeInsets.all(inset),
+                          child: Text('Patch notes are unavailable. Try restarting the game.', style: Nf.ui()),
+                        ),
                       for (final patch in patches) ...[
                         Container(
                           decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xff183458), Color(0xff285e82)])),
@@ -82,7 +53,13 @@ class PatchNotesScreen extends StatelessWidget {
                               padding: EdgeInsets.symmetric(horizontal: inset, vertical: Nf.s2),
                               child: Row(children: [
                                 Expanded(child: Text(patch.title, style: Nf.display(size: narrow ? 28 : 38, color: Colors.white))),
-                                HeroPortrait(patch.hero, size: compact || narrow ? 68 : 100),
+                                if (patch.id == 'winter')
+                                  HeroPortrait('snowman', size: compact || narrow ? 68 : 100)
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: Nf.s4, horizontal: Nf.s2),
+                                    child: Text(patch.date, style: Nf.ui(size: Nf.fsSm)),
+                                  ),
                               ]),
                             ),
                           ),
@@ -96,7 +73,7 @@ class PatchNotesScreen extends StatelessWidget {
                                 Padding(
                                   padding: const EdgeInsets.only(top: Nf.s2),
                                   child: Text.rich(TextSpan(style: Nf.ui(height: 1.45), children: [
-                                    TextSpan(text: '$name  ', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xff91dfff))),
+                                    if (name.isNotEmpty) TextSpan(text: '$name  ', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xff91dfff))),
                                     TextSpan(text: body),
                                   ])),
                                 ),

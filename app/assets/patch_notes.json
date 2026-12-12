@@ -1,0 +1,85 @@
+[
+  {
+    "id": "winter",
+    "title": "Winter Update",
+    "sections": [
+      {
+        "heading": "Winter theme",
+        "items": [
+          [
+            "Snowflake",
+            "Tap the snowflake in the main menu or pause screen to switch winter on or off. The game remembers your choice."
+          ],
+          [
+            "Across the map",
+            "Snow covers the trees, puddles freeze over and enemies dress for the cold. The minimap and Codex change with the season."
+          ]
+        ]
+      },
+      {
+        "heading": "New weapon · Void Orb",
+        "items": [
+          [
+            "Vortex",
+            "Pull enemies together, hit them every 0.3 seconds and finish with a 4× burst. Bosses resist the pull but still take damage."
+          ],
+          [
+            "Evolutions",
+            "At level 8, pair the orb with Area for a larger, stronger Singularity or Duration for three staggered Event Horizon vortices."
+          ]
+        ]
+      },
+      {
+        "heading": "Seven perk slots · Four new perks",
+        "items": [
+          [
+            "Extra slot",
+            "Every hero can equip seven perks, up from six. You still have six weapon slots."
+          ],
+          [
+            "Bloodlust",
+            "Each kill adds 1% weapon speed and refreshes the 3-second timer. Each level raises the cap by 5%."
+          ],
+          [
+            "Shatter",
+            "Deal 10% more damage to burning, slowed or frozen enemies."
+          ],
+          [
+            "Precision",
+            "Raise critical damage from 200% to 220% with the first upgrade."
+          ],
+          [
+            "Afterimage",
+            "Deal 12% more damage for 2 seconds after a dash."
+          ]
+        ]
+      },
+      {
+        "heading": "Engineer & Turret rework",
+        "items": [
+          [
+            "Turret",
+            "Base damage rises from 8 to 12. Turrets deploy faster, pierce enemies and regroup when you move away. Haste speeds up fire and Area widens shots."
+          ],
+          [
+            "Overclock",
+            "Instantly deploy a ring of turrets with one extra turret per ability level. They fire at triple speed for 6 seconds at level 1."
+          ]
+        ]
+      },
+      {
+        "heading": "Art & performance",
+        "items": [
+          [
+            "Enemy art",
+            "Seven enemies got a visual refresh, including the Bat, Charger and Shaman. Look for sharper portraits in the Codex."
+          ],
+          [
+            "Late waves",
+            "Crowds and the minimap take less work to draw. When frame rates drop, cosmetic effects scale back until performance recovers. Attack warnings stay visible."
+          ]
+        ]
+      }
+    ]
+  }
+]
