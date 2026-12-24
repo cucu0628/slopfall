@@ -1,5 +1,5 @@
 # Pushing a tag like v1.2.0 builds the desktop and Android apps and attaches
-# them to a GitHub release.
+# them to a GitHub release. A tag with a dash (v1.2.0-pre.1) makes a pre-release.
 #
 # BUILD is the version of the rules (the simulation's sources): in co-op only
 # equal ones can play together, whatever else has changed, the web version included.
@@ -94,6 +94,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             nightfall-linux-x64.tar.gz
             nightfall-windows-x64.zip

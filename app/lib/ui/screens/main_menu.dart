@@ -12,6 +12,9 @@ import '../theme.dart';
 /// The outline colour of the figures (heroes/shared.dart).
 const _ink = Color(0xff0b0910);
 
+/// Marks the title "Pre-release". Turn off for the final version.
+const _preRelease = true;
+
 class MainMenu extends StatelessWidget {
   final String? continueInfo;
   final String? saveMessage;
@@ -143,7 +146,16 @@ class _Title extends StatelessWidget {
     children: [
       _word('Nightfall', size, FontWeight.w900, size * 0.005),
       // tucked up between the descenders
-      Padding(padding: EdgeInsets.only(left: size * 0.04), child: _word('Survivors', size * 0.46, FontWeight.w900, size * 0.012)),
+      Padding(
+        padding: EdgeInsets.only(left: size * 0.04),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _word('Survivors', size * 0.46, FontWeight.w900, size * 0.012),
+            if (_preRelease) ...[SizedBox(width: size * 0.16), _Seal('Pre-release', size: (size * 0.17).clamp(14.0, 22.0))],
+          ],
+        ),
+      ),
     ],
   );
 
@@ -184,7 +196,7 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// A small ember seal: unread patch notes.
+/// A small ember seal: unread patch notes, the pre-release mark.
 class _Seal extends StatelessWidget {
   final String text;
   final double size;
