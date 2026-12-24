@@ -1,6 +1,6 @@
 # Nightfall Survivors
 
-2D survivor roguelite (Vampire Survivors style) built with Dart + Flutter. Runs on **Linux, Windows, the web and Android** from one codebase. No image assets — everything is drawn procedurally, and the sound effects are synthesized.
+2D survivor roguelite (Vampire Survivors style) built with Dart + Flutter. Runs on **Linux, Windows, the web and Android** from one codebase. No image assets — everything is drawn procedurally. The sound effects are layered from CC0 recordings (`app/tool/sounds`).
 
 ```bash
 # play
@@ -55,15 +55,17 @@ The snowflake next to the volume slider toggles winter scenery and enemy outfits
 On phones and tablets on-screen controls appear automatically: drag on the left half to move (aiming is automatic), ★ ability, » dash, ❚❚ pause.
 
 ## Content
-- **7 heroes**, each with a starting weapon, a passive and an active ability (Knight, Mage, Ranger, Necromancer, Engineer, Berserker, Snowman).
-- **11 weapons** (8 levels each). At max level a chest unlocks an **evolution**; six weapons have two evolution paths (each needs a different perk) and the player picks one.
+- **8 heroes**, each with a starting weapon, a passive and an active ability (Knight, Mage, Ranger, Necromancer, Engineer, Berserker, Snowman, Priest).
+- **12 weapons** (8 levels each). At max level a chest unlocks an **evolution**; seven of them have two evolution paths (each needs a different perk) and the player picks one.
+- **Four chest tiers** (Weathered, Ironbound, Haunted, Kingsgrave): a slot machine deals out 1 to 5 things, and rarer chests hold rarer ones, up to Legendary. The opening can be skipped.
 - **Turret** relocates near its owner when left behind. Engineer’s Overclock immediately regroups the full formation, adds temporary sentries and triples their firing rate.
 - **Void Orb** pulls enemies together and bursts. Evolve it with Area for Singularity or Duration for Event Horizon. Bosses take damage but resist the pull.
 - **18 perks** (including Bloodlust, Shatter, Precision and Afterimage); level-ups can roll **Rare** (×1.4) or **Epic** (×1.8) strength. Max 6 weapon + 7 perk slots.
+- **Only in co-op**: the Soul Chain weapon, which binds you to a teammate, and the perks Fellowship, Communion and Guardian, which work while teammates stay close.
 - The current run is **saved** (every few seconds and when the app is hidden or closed) and can be continued from the main menu. Saves can be **exported to a file and imported** (e.g. to move a run to another device).
 - The main menu has a **Codex** describing every enemy and boss.
 - Heroes gain **+5 max HP after every 5th wave**, even without HP perks.
-- **9 enemy types** + elites, **6 bosses** every 5th wave (two at once from wave 20), endless scaling waves, anti-AFK meteors.
+- **9 enemy types** + elites, **6 bosses** every 5th wave (two at once from wave 35, once you have met them all), each with three phases, its own attack patterns and openings to punish, endless scaling waves, anti-AFK meteors.
 
 ## License
 © 2026 cucu0628. **All rights reserved.** The code is published for viewing only; copying, modifying, re-hosting or any other use requires written permission. See [LICENSE](LICENSE).
@@ -77,14 +79,22 @@ Pull requests are welcome too: read [AGENT.md](AGENT.md) first (architecture, ru
 ```
 packages/nightfall_sim/   deterministic game rules (pure Dart) – content/ data tables, systems/ per-tick logic,
                           systems/weapons/ and systems/bosses/ one file per weapon / boss, test/ suites by topic
-app/                      Flutter client – game/ loop and input, render/ (entities/, heroes/), ui/ screens,
-                          audio/ (synthesized sounds), storage/ (save slot), platform/ (fullscreen, wakelock)
+app/                      Flutter client – game/ loop and input, net/ co-op, render/ (entities/, heroes/), ui/ screens,
+                          audio/ (sound effects and mixing), storage/ (save slot), platform/ (fullscreen, wakelock)
 ```
 
-## Architecture (multiplayer-ready)
+## Architecture
 - `packages/nightfall_sim` is a pure, deterministic simulation: no Flutter, no clock, seeded RNG stored in the state, fixed 60 Hz `step(state, inputs)`. It gives bit-identical results on the Dart VM, compiled to JavaScript and to WebAssembly (its own `sin`/`cos`/`atan2` and 32-bit integer helpers make sure of that), and matches the original TypeScript game tick for tick.
 - `GameState` is plain JSON-serializable data with a `players` list; every player decision (movement, aim, ability, level-up choice) is an `InputCmd`.
 - The sim emits events; the client (`app/`) turns them into particles, sounds and UI.
 - Content (heroes, weapons, perks, enemies) lives in data tables under `lib/src/content/`.
 
-To add multiplayer later, run the simulation on a server (or in lockstep on every client — all platforms compute the same results), collect each player's `InputCmd` per tick, and broadcast inputs or state snapshots. For co-op, create the game with `pauseOnLevelUp: false`.
+## Co-op
+Up to four players, in the browser, on Linux, Windows and Android. The game runs on the host player's device.
+
+- **Online:** **Co-op → Host online** gives a room code; the others type it in under **Co-op**. Browser and installed versions can play together.
+- **On the same network** (not in the browser): **Co-op → Host on this network**. The others see the lobby under **Co-op**, or type in the address it shows. No internet is needed. If nobody can connect, allow the game through the host's firewall (TCP and UDP port 47630, UDP 47631). Guest Wi-Fi networks often keep devices apart.
+
+Everyone needs the same version of the game. A host who plays in a browser has to keep the tab in front, because browsers slow down hidden ones.
+
+Every machine runs the same simulation in lockstep and only the players' inputs travel. Online they go through a small relay, [`packages/nightfall_relay`](packages/nightfall_relay/README.md).

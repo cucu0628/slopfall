@@ -26,6 +26,26 @@ jobs:
       - run: dart test -p node test/cross_platform_test.dart
       - run: dart test -p node -c dart2wasm test/cross_platform_test.dart
 
+  relay:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/nightfall_relay
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.5
+          channel: stable
+          cache: true
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed lib bin test
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      # the client also runs in browsers
+      - run: dart test -p node test/client_test.dart
+      - run: dart test -p node -c dart2wasm test/client_test.dart
+
   app:
     runs-on: ubuntu-latest
     defaults:
