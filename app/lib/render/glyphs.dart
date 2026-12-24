@@ -69,10 +69,15 @@ final Map<(String, double, int), TextPainter> _painters = {};
 /// Paints [glyph] with its ink centred on [center] (HUD slots).
 void paintGlyph(Canvas canvas, String glyph, Offset center, double size, Color color) {
   final key = (glyph, size, color.toARGB32());
+  if (_painters.length > 400) {
+    for (final old in _painters.values) {
+      old.dispose();
+    }
+    _painters.clear();
+  }
   final tp = _painters[key] ??= TextPainter(
     text: TextSpan(text: glyph, style: glyphStyle(size, color)),
     textDirection: TextDirection.ltr,
   )..layout();
-  if (_painters.length > 400) _painters.clear();
   tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2) + glyphInkOffset(glyph) * size);
 }

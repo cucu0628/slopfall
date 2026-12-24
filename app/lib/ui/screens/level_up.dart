@@ -1,5 +1,7 @@
 // Level-up / evolution choice cards.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:nightfall_sim/nightfall_sim.dart';
 
@@ -23,23 +25,23 @@ OptionView optionView(UpgradeOption o, String charId) {
           : o.level == maxWeaponLevel
               ? 'Max level! Open a chest to evolve: $paths'
               : (o.level == 1 ? 'Evolves into $paths' : '');
-      return OptionView(d.icon, d.color, d.name, o.level == 1 ? 'NEW WEAPON' : 'LEVEL ${o.level}', o.level == 1, levelDesc(d, o.level), evo);
+      return OptionView(d.icon, d.color, d.name, o.level == 1 ? (d.coop ? 'New co-op weapon' : 'New weapon') : 'Level ${o.level}', o.level == 1, levelDesc(d, o.level), evo);
     case 'perk':
       final d = perkDefs[o.id]!;
       final r = o.rarity >= 0 && o.rarity < rarities.length ? rarities[o.rarity] : rarities[0];
-      return OptionView(d.icon, o.rarity > 0 ? r.color : d.color, d.name, o.level == 1 ? 'NEW PERK' : 'LEVEL ${o.level} / ${d.max}', o.level == 1,
-          d.desc(r.mul), '', o.rarity > 0 ? r.name.toUpperCase() : '');
+      return OptionView(d.icon, o.rarity > 0 ? r.color : d.color, d.name, o.level == 1 ? (d.coop ? 'New co-op perk' : 'New perk') : 'Level ${o.level} of ${d.max}', o.level == 1,
+          d.desc(r.mul), '', o.rarity > 0 ? r.name : '');
     case 'ability':
       final c = characterDefs[charId]!;
-      return OptionView('★', c.accent, c.ability.name, 'ABILITY ${o.level} / $abilityMaxLevel', false, c.ability.upgrade, '');
+      return OptionView('★', c.accent, c.ability.name, 'Ability ${o.level} of $abilityMaxLevel', false, c.ability.upgrade, '');
     case 'evo':
       final w = weaponDefs[o.id]!, e = w.evos[o.level];
-      return OptionView(w.icon, '#ffd166', e.name, 'EVOLVE ${w.name.toUpperCase()}', true, e.desc, 'Requires ${perkDefs[e.perk]!.name} ✓');
+      return OptionView(w.icon, '#dcae58', e.name, 'Evolves ${w.name}', true, e.desc, 'Requires ${perkDefs[e.perk]!.name} ✓');
     case 'bonus':
       final d = bonusDefs[o.id]!;
-      return OptionView(d.icon, d.color, d.name, 'BONUS ×${o.level}', false, d.desc, '');
+      return OptionView(d.icon, d.color, d.name, 'Bonus ×${o.level}', false, d.desc, '');
     default:
-      return const OptionView('✚', '#6bff8f', 'Restore', 'HEAL', false, 'Heal 50% of max HP', '');
+      return const OptionView('✚', '#6bff8f', 'Restore', 'Heal', false, 'Heal 50% of max HP', '');
   }
 }
 
@@ -48,7 +50,10 @@ class LevelUpScreen extends StatelessWidget {
   final Player player;
   final bool touch;
   final void Function(int i) onChoose;
-  const LevelUpScreen({super.key, required this.choices, required this.player, required this.touch, required this.onChoose});
+
+  /// A line under the cards (co-op: the run goes on meanwhile).
+  final String? note;
+  const LevelUpScreen({super.key, required this.choices, required this.player, required this.touch, required this.onChoose, this.note});
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +70,7 @@ class LevelUpScreen extends StatelessWidget {
         if (choices.any((o) => o.level == i)) continue;
         final e = w.evos[i];
         cards.add(_Card(
-          view: OptionView('🔒', '#6b7290', e.name, 'LOCKED', false, e.desc, 'Requires ${perkDefs[e.perk]!.name} perk'),
+          view: OptionView('🔒', '#74675d', e.name, 'Locked', false, e.desc, 'Requires ${perkDefs[e.perk]!.name} perk'),
           index: cards.length,
           touch: touch,
           locked: true,
@@ -75,8 +80,9 @@ class LevelUpScreen extends StatelessWidget {
     return ScreenLayer(
       overlay: true,
       children: [
-        ScreenTitle(evolving ? 'Choose an evolution' : 'Level up!', color: const Color(0xffbfe0ff), glow: ScreenTitle.blueGlow),
+        ScreenTitle(evolving ? 'Choose an evolution' : 'Level up!', color: evolving ? const Color(0xfff3d9a4) : const Color(0xffd3e6ff), glow: evolving ? null : ScreenTitle.blueGlow),
         _CardRow(cards: cards),
+        if (note != null) Text(note!, textAlign: TextAlign.center, style: Nf.ui(size: Nf.fsSm, color: Nf.soul)),
         if (touch && !compact)
           Text('Tap a card', style: Nf.ui(color: Nf.muted))
         else if (!touch)
@@ -120,23 +126,36 @@ class _Card extends StatefulWidget {
   State<_Card> createState() => _CardState();
 }
 
-class _CardState extends State<_Card> with SingleTickerProviderStateMixin {
-  bool _hover = false;
-  bool _focus = false;
-  late final AnimationController _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 250));
-  late final Animation<double> _k = CurvedAnimation(parent: _pop, curve: Nf.ease);
+class _CardState extends State<_Card> with TickerProviderStateMixin, IronMotion<_Card> {
+  AnimationController? _burn;
+  late Animation<double> _front;
+  bool _simple = false;
 
   @override
-  void initState() {
-    super.initState();
-    Future.delayed(Duration(milliseconds: 50 * widget.index.clamp(0, 2)), () {
-      if (mounted) _pop.forward();
-    });
+  bool get kindles => !widget.locked;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_burn != null) return;
+    // each card burns in a little after the one before it; simple: a quick
+    // staggered fade
+    _simple = Nf.simple(context);
+    final i = widget.index.clamp(0, 3);
+    final wait = Duration(milliseconds: _simple ? 40 * i : 90 + 110 * i);
+    final run = Duration(milliseconds: _simple ? 200 : 620);
+    final burn = _burn = AnimationController(vsync: this, duration: wait + run);
+    _front = CurvedAnimation(parent: burn, curve: Interval(wait.inMicroseconds / burn.duration!.inMicroseconds, 1, curve: _simple ? Curves.easeOut : Curves.easeInOutSine));
+    if (Nf.still(context)) {
+      burn.value = 1;
+    } else {
+      burn.forward();
+    }
   }
 
   @override
   void dispose() {
-    _pop.dispose();
+    _burn?.dispose();
     super.dispose();
   }
 
@@ -147,27 +166,18 @@ class _CardState extends State<_Card> with SingleTickerProviderStateMixin {
     // short screens (phones in landscape): a smaller icon and tighter text
     final compact = Nf.compact(context);
     final pad = compact ? Nf.s3 : Nf.s4, padTop = compact ? Nf.s3 : Nf.s5;
-    final well = compact ? 40.0 : 64.0;
-    final lit = !widget.locked && (_hover || _focus);
-    final rare = v.rarity == 'RARE', epic = v.rarity == 'EPIC';
-    Color? border;
-    if (_focus) {
-      border = Nf.gold;
-    } else if (lit) {
-      border = Nf.mix(c, 0.7);
-    } else if (epic) {
-      border = c;
-    } else if (rare) {
-      border = Nf.mix(c, 0.6);
-    }
+    final well = compact ? 42.0 : 70.0;
+    final rare = v.rarity == 'Rare', epic = v.rarity == 'Epic';
+    // the plate itself stays still; ember light on its rim answers hover and focus
+    final Color? border = epic ? Nf.gold : (rare ? Nf.mix(c, 0.7) : null);
     final card = Panel(
       accent: c,
       width: widget.width,
       borderColor: border,
-      glow: lit || epic ? [BoxShadow(color: Nf.mix(c, 0.45), blurRadius: lit ? 28 : 24)] : null,
+      glow: [if (epic) const BoxShadow(color: Color.fromRGBO(220, 174, 88, 0.35), blurRadius: 22)],
       padding: EdgeInsets.fromLTRB(pad, padTop, pad, pad),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: compact ? 0 : 228 - Nf.s5 - Nf.s4),
+        constraints: BoxConstraints(minHeight: compact ? 0 : 236 - Nf.s5 - Nf.s4),
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.topCenter,
@@ -175,46 +185,37 @@ class _CardState extends State<_Card> with SingleTickerProviderStateMixin {
           children: [
             if (v.rarity.isNotEmpty)
               Positioned(
-                top: -padTop + (compact ? Nf.s1 : Nf.s2),
+                top: -padTop + (compact ? 2 : Nf.s1),
                 right: -pad + (compact ? Nf.s2 : Nf.s3),
-                child: Text(v.rarity, style: Nf.ui(size: 10, weight: FontWeight.w900, color: c, spacing: 1.4)),
+                child: Text(v.rarity, style: Nf.display(size: compact ? 14 : 16, color: epic ? Nf.gold : c)),
               ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               mainAxisSize: widget.stretch ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 const SizedBox(width: double.infinity),
-                // the icon sits in a round, tinted well
-                Container(
+                // the symbol sits in a ringed sigil, lit in its colour
+                SizedBox(
                   width: well,
                   height: well,
-                  alignment: Alignment.center,
-                  margin: EdgeInsets.only(bottom: compact ? 0 : Nf.s1),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Nf.mix(c, 0.35)),
-                    gradient: RadialGradient(center: const Alignment(0, -0.2), radius: 0.7, colors: [Nf.mix(c, 0.26), c.withValues(alpha: 0)]),
+                  child: CustomPaint(
+                    painter: _Sigil(c, gold: epic || v.tag.startsWith('Evolves')),
+                    child: Center(child: IconGlyph(v.icon, size: well * 0.5, color: c, shadows: [Shadow(color: c, blurRadius: compact ? 8 : 14)])),
                   ),
-                  child: IconGlyph(v.icon, size: well * 0.53, color: c, shadows: [Shadow(color: c, blurRadius: compact ? 8 : 14)]),
                 ),
                 SizedBox(height: compact ? Nf.s1 : Nf.s2),
-                Text(v.name, textAlign: TextAlign.center, style: Nf.display(size: compact ? Nf.fsMd : Nf.fsLg)),
+                Text(v.name, textAlign: TextAlign.center, style: Nf.display(size: compact ? 18 : 23).copyWith(height: 1.1)),
+                const SizedBox(height: 2),
+                Text(v.tag, style: Nf.display(size: compact ? 14 : 16, weight: FontWeight.w500, color: v.isNew ? Nf.ember : Nf.muted)),
                 SizedBox(height: compact ? Nf.s1 : Nf.s2),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: Nf.s2, vertical: 2),
-                  decoration: BoxDecoration(color: v.isNew ? Nf.gold : Nf.well, borderRadius: BorderRadius.circular(999)),
-                  child: Text(v.tag,
-                      style: Nf.ui(size: Nf.fsXs, weight: FontWeight.w800, spacing: 1.1, color: v.isNew ? const Color(0xff1b1405) : Nf.muted)),
-                ),
-                SizedBox(height: compact ? Nf.s1 : Nf.s2),
-                Text(v.desc, textAlign: TextAlign.center, style: Nf.ui(size: Nf.fsSm, height: compact ? 1.3 : 1.45)),
+                Text(v.desc, textAlign: TextAlign.center, style: Nf.ui(size: compact ? Nf.fsSm : 15, height: compact ? 1.25 : 1.4)),
                 if (v.evo.isNotEmpty) ...[
                   SizedBox(height: compact ? Nf.s1 : Nf.s2),
                   Container(
                     width: double.infinity,
                     padding: EdgeInsets.only(top: compact ? Nf.s1 : Nf.s2),
                     decoration: const BoxDecoration(border: Border(top: BorderSide(color: Nf.lineFaint))),
-                    child: Text(v.evo, textAlign: TextAlign.center, style: Nf.ui(size: Nf.fsXs, height: compact ? 1.3 : 1.45, color: Nf.gold)),
+                    child: Text(v.evo, textAlign: TextAlign.center, style: Nf.ui(size: Nf.fsSm, height: compact ? 1.25 : 1.4, color: Nf.gold)),
                   ),
                 ],
                 if (!widget.touch && !widget.locked) ...[
@@ -228,23 +229,10 @@ class _CardState extends State<_Card> with SingleTickerProviderStateMixin {
         ),
       ),
     );
-    // the card is painted once into its own layer; the pop-in only moves and
-    // fades that layer, so it doesn't repaint text, gradients and shadows
-    final anim = FadeTransition(
-      opacity: _k,
-      child: AnimatedBuilder(
-        animation: _k,
-        builder: (context, child) {
-          final k = _k.value;
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.translationValues(0, 16 * (1 - k), 0)..scaleByDouble(0.96 + 0.04 * k, 0.96 + 0.04 * k, 1, 1),
-            child: child,
-          );
-        },
-        child: AnimatedSlide(duration: Nf.fast, curve: Nf.ease, offset: Offset(0, lit ? -0.018 : 0), child: RepaintBoundary(child: card)),
-      ),
-    );
+    // the card is painted once into its own layer: the burn only clips it and
+    // paints the edge over it, the rim light only paints over it
+    final lit = EmberRim(heat: heat, flare: flare, focus: focusHeat, child: card);
+    final anim = _simple ? _FadeIn(front: _front, child: lit) : _BurnIn(front: _front, seed: widget.index, child: lit);
     if (widget.locked) {
       return Opacity(
         opacity: 0.55,
@@ -262,15 +250,155 @@ class _CardState extends State<_Card> with SingleTickerProviderStateMixin {
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
-      onShowHoverHighlight: (v) => setState(() => _hover = v),
-      onShowFocusHighlight: (v) => setState(() => _focus = v),
-      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call())},
-      child: GestureDetector(onTap: widget.onTap, child: anim),
+      onShowHoverHighlight: hoverChanged,
+      onShowFocusHighlight: focusChanged,
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => fire(widget.onTap))},
+      child: GestureDetector(onTap: () => fire(widget.onTap), child: anim),
     );
   }
 }
 
-const double _cardW = 232;
+/// Simple animations: the card fades in rising a few pixels.
+class _FadeIn extends StatelessWidget {
+  final Animation<double> front;
+  final Widget child;
+  const _FadeIn({required this.front, required this.child});
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: front,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(0, 10 * (1 - front.value)),
+          child: Kindled(alpha: front.value, child: child),
+        ),
+        child: child,
+      );
+}
+
+/// The level-up reveal: the card is uncovered by a ragged burning edge that
+/// rises from its foot, with a charred band behind it and sparks flying off.
+/// [front] runs 0 (all hidden) to 1 (all shown).
+class _BurnIn extends StatelessWidget {
+  final Animation<double> front;
+  final int seed;
+  final Widget child;
+  const _BurnIn({required this.front, required this.seed, required this.child});
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: front,
+        builder: (context, child) {
+          // the same widgets throughout, so the card isn't rebuilt when the burn ends
+          final p = front.value, done = p >= 1;
+          return CustomPaint(
+            foregroundPainter: done ? null : _BurnEdge(p, seed),
+            child: ClipPath(clipper: done ? null : _BurnClip(p, seed), clipBehavior: done ? Clip.none : Clip.antiAlias, child: child),
+          );
+        },
+        child: child,
+      );
+}
+
+/// Where the burning edge stands across the card at progress [p]: a wavy
+/// line that rises from below the foot to above the head.
+double _burnY(double x, Size s, double p, int seed) {
+  const amp = 10.0;
+  final base = s.height + amp * 1.6 - p * (s.height + amp * 3.2);
+  final k = seed * 1.7;
+  return base +
+      amp * (0.55 * math.sin(x * 0.043 + k + p * 3) + 0.3 * math.sin(x * 0.11 + k * 2.3 - p * 6) + 0.15 * math.sin(x * 0.27 + k * 0.7 + p * 11));
+}
+
+/// The burning edge as a polyline; [into] continues an open path instead
+/// of starting a new one.
+Path _burnLine(Size s, double p, int seed, {double dy = 0, Path? into}) {
+  final path = into ?? (Path()..moveTo(0, _burnY(0, s, p, seed) + dy));
+  if (into != null) path.lineTo(0, _burnY(0, s, p, seed) + dy);
+  for (var x = 6.0; x < s.width; x += 6) {
+    path.lineTo(x, _burnY(x, s, p, seed) + dy);
+  }
+  return path..lineTo(s.width, _burnY(s.width, s, p, seed) + dy);
+}
+
+class _BurnClip extends CustomClipper<Path> {
+  final double p;
+  final int seed;
+  const _BurnClip(this.p, this.seed);
+
+  @override
+  Path getClip(Size s) {
+    // room around the card for its own shadow
+    const m = 40.0;
+    final path = Path()
+      ..moveTo(-m, s.height + m)
+      ..lineTo(-m, _burnY(0, s, p, seed));
+    return _burnLine(s, p, seed, into: path)
+      ..lineTo(s.width + m, _burnY(s.width, s, p, seed))
+      ..lineTo(s.width + m, s.height + m)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_BurnClip old) => old.p != p || old.seed != seed;
+}
+
+class _BurnEdge extends CustomPainter {
+  final double p;
+  final int seed;
+  const _BurnEdge(this.p, this.seed);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    if (p <= 0) return;
+    // the char and the edge stay on the plate
+    canvas.save();
+    canvas.clipPath(chamferPath(Offset.zero & s, Nf.rLg));
+    // the char left behind the edge, cooling from black to nothing
+    for (var i = 0; i < 6; i++) {
+      canvas.drawPath(
+        _burnLine(s, p, seed, dy: 3 + i * 4.0),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..color = Color.fromRGBO(16, 8, 4, 0.7 * (1 - i / 6)),
+      );
+    }
+    final line = _burnLine(s, p, seed);
+    canvas.drawPath(
+      line,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..color = const Color.fromRGBO(255, 106, 26, 0.55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = const Color(0xffffd49a),
+    );
+    canvas.restore();
+    // sparks thrown up off the edge
+    final spark = Paint();
+    for (var i = 0; i < 9; i++) {
+      final born = i / 9 * 0.8;
+      final age = (p - born) * 4;
+      if (age <= 0 || age >= 1) continue;
+      final r = math.Random(seed * 31 + i);
+      final x = s.width * (0.08 + 0.84 * r.nextDouble());
+      final y = _burnY(x, s, born + 0.02, seed) - age * (30 + 40 * r.nextDouble());
+      spark.color = Color.lerp(const Color(0xffffe2b0), Nf.ember, age)!.withValues(alpha: 1 - age);
+      canvas.drawCircle(Offset(x + math.sin(age * 6 + i) * 4, y), 1.6 - age, spark);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BurnEdge old) => old.p != p || old.seed != seed;
+}
+
+const double _cardW = 236;
 
 /// One row of equal-height cards when they fit side by side (like the
 /// original flex row); otherwise they wrap and keep their own heights. On
@@ -306,4 +434,45 @@ class _CardRow extends StatelessWidget {
       );
     });
   }
+}
+
+/// The ringed well behind a card's symbol: an iron ring, a glow in the
+/// symbol's colour and a fine inner ring (gold for treasure).
+class _Sigil extends CustomPainter {
+  final Color c;
+  final bool gold;
+  const _Sigil(this.c, {this.gold = false});
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final o = s.center(Offset.zero);
+    final r = s.width / 2;
+    canvas.drawCircle(o, r, Paint()..color = const Color(0xff0d0a0c));
+    canvas.drawCircle(o, r, Paint()..shader = RadialGradient(colors: [Nf.mix(c, 0.3), c.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: o, radius: r)));
+    canvas.drawCircle(
+      o,
+      r - 1.5,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = gold ? const Color(0xff8a6a32) : const Color(0xff4a3b32),
+    );
+    canvas.drawCircle(
+      o,
+      r - 6,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = gold ? Nf.mix(Nf.gold, 0.7) : Nf.mix(c, 0.4),
+    );
+    // four studs on the ring
+    final stud = Paint()..color = gold ? Nf.gold : const Color(0xff6e5a4c);
+    for (var i = 0; i < 4; i++) {
+      final a = i * math.pi / 2 - math.pi / 2;
+      canvas.drawCircle(o + Offset(math.cos(a), math.sin(a)) * (r - 1.5), 1.8, stud);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Sigil old) => old.c != c || old.gold != gold;
 }

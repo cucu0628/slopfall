@@ -29,6 +29,13 @@ class Input {
 
   void choose(int i) => _pendingChoose = i;
 
+  /// The card picked since the last command, -1 = none.
+  int takeChoice() {
+    final c = _pendingChoose;
+    _pendingChoose = -1;
+    return c;
+  }
+
   void clear() {
     keys.clear();
     rmb = false;
@@ -56,9 +63,8 @@ class Input {
       ay: ay,
       ability: keys.contains(PhysicalKeyboardKey.space) || rmb || (t?.ability ?? false) || lastCast != null,
       dash: keys.contains(PhysicalKeyboardKey.shiftLeft) || keys.contains(PhysicalKeyboardKey.shiftRight) || (t?.dash ?? false),
-      choose: _pendingChoose,
+      choose: takeChoice(),
     );
-    _pendingChoose = -1;
     return cmd;
   }
 }

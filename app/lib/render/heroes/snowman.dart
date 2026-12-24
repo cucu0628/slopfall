@@ -1,12 +1,13 @@
-// Snowman: three stacked snowballs, coal eyes, carrot nose, a red scarf,
-// a top hat with holly, and a stick arm holding an ice crystal.
+// Snowman: three stacked snowballs, coal eyes with something awake in them,
+// a jagged grin, a torn scarf, a crushed top hat with holly, and a stick arm
+// holding an ice crystal.
 
 import 'dart:math' as math;
 
 import '../sprites.dart';
 import 'shared.dart';
 
-const _snow = '#eef4fb';
+const _snow = '#dfe8f3';
 const _coal = '#1b1f2a';
 const _stick = '#6b4a2b';
 
@@ -24,10 +25,13 @@ void snowman(Pen p, double walk, double a, double ly, String accent, double t) {
   ctx.beginPath();
   ctx.moveTo(-r * 0.2, -r * 0.04);
   ctx.quadraticCurveTo(-r * 0.6, r * 0.05 + flap, -r * 0.72, r * 0.38 + flap);
-  ctx.lineTo(-r * 0.48, r * 0.42 + flap);
+  ctx.lineTo(-r * 0.66, r * 0.34 + flap);
+  ctx.lineTo(-r * 0.6, r * 0.46 + flap);
+  ctx.lineTo(-r * 0.54, r * 0.35 + flap);
+  ctx.lineTo(-r * 0.46, r * 0.43 + flap);
   ctx.quadraticCurveTo(-r * 0.4, r * 0.1, -r * 0.02, -r * 0.02);
   ctx.closePath();
-  paint(p, '#d6334a', -r * 0.1, r * 0.4);
+  paint(p, '#a92a3c', -r * 0.1, r * 0.4);
 
   // bottom and middle balls
   ellipse(ctx, step * r * 0.04, r * 0.55 + (1 - squash) * r * 0.4, r * 0.78, r * 0.48 * squash);
@@ -42,31 +46,34 @@ void snowman(Pen p, double walk, double a, double ly, String accent, double t) {
     }
   }
 
+  // old cracks and packed ridges
+  ink(p, const [
+    [-0.54, 0.42, -0.42, 0.5, -0.46, 0.62],
+    [-0.46, 0.62, -0.34, 0.66, -0.34, 0.76],
+    [0.36, 0.84, 0.5, 0.8, 0.6, 0.68],
+    [-0.36, 0.0, -0.3, 0.1, -0.2, 0.14],
+  ], color: '#7f93ad', width: 0.05);
+
   // head
   final (hx, hy) = head(p, _snow);
-  if (!p.flash) {
-    ctx.fillStyle = 'rgba(240,120,140,0.35)';
-    ellipse(ctx, hx + r * 0.42, hy + r * 0.2, r * 0.1, r * 0.06);
-    ctx.fill();
+  // deep coal sockets, each with a cold point of light
+  final ey = -0.63 + ly * 0.05;
+  for (final (dx, s) in [(0.08, 1.0), (0.42, 0.88)]) {
+    poly(p, [(dx - 0.13 * s, ey + 0.02), (dx - 0.04, ey - 0.14 * s), (dx + 0.1 * s, ey - 0.08), (dx + 0.12 * s, ey + 0.07), (dx, ey + 0.14 * s)]);
+    flat(p, _coal);
   }
-  eyes(p, hx, hy - r * 0.12, ly, _coal);
-  // coal smile
-  if (!p.flash) {
-    ctx.fillStyle = _coal;
-    for (var i = 0; i < 4; i++) {
-      final f = i / 3;
-      ellipse(ctx, hx + r * (0.0 + f * 0.36), hy + r * (0.2 + math.sin(f * math.pi) * 0.06), r * 0.035, r * 0.035);
-      ctx.fill();
-    }
-  }
+  if (!p.flash) emberEyes(p, 0.09, ey, 0.33, accent, 0.04);
+  // a grin broken into the ice
+  poly(p, const [(-0.1, -0.33), (0.02, -0.25), (0.1, -0.29), (0.2, -0.22), (0.3, -0.27), (0.4, -0.22), (0.54, -0.34), (0.42, -0.14), (0.32, -0.18), (0.22, -0.11), (0.12, -0.17), (0.02, -0.14)]);
+  flat(p, _coal);
   // carrot nose
   final ny = hy + r * 0.04 + ly * r * 0.04;
   ctx.beginPath();
   ctx.moveTo(hx + r * 0.2, ny - r * 0.1);
-  ctx.lineTo(hx + r * 0.88, ny + r * 0.03);
-  ctx.lineTo(hx + r * 0.2, ny + r * 0.1);
+  ctx.quadraticCurveTo(hx + r * 0.6, ny - r * 0.1, hx + r * 0.9, ny + r * 0.06);
+  ctx.quadraticCurveTo(hx + r * 0.5, ny + r * 0.12, hx + r * 0.2, ny + r * 0.1);
   ctx.closePath();
-  paint(p, '#ff8a2a', ny - r * 0.1, ny + r * 0.1, false);
+  paint(p, '#d9722a', ny - r * 0.1, ny + r * 0.1, false);
   ctx.strokeStyle = outline;
   ctx.lineWidth = r * 0.05;
   ctx.stroke();
@@ -74,7 +81,7 @@ void snowman(Pen p, double walk, double a, double ly, String accent, double t) {
   // scarf around the neck
   ctx.beginPath();
   ctx.roundRect(-r * 0.5, -r * 0.12, r * 1.04, r * 0.19, r * 0.09);
-  paint(p, '#d6334a', -r * 0.12, r * 0.07);
+  paint(p, '#a92a3c', -r * 0.12, r * 0.07);
   if (!p.flash) {
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     for (final sx in [-0.3, 0.0, 0.3]) {
@@ -86,10 +93,20 @@ void snowman(Pen p, double walk, double a, double ly, String accent, double t) {
   final hatY = hy - r * 0.42;
   ellipse(ctx, hx, hatY, r * 0.62, r * 0.13);
   paint(p, '#20232e', hatY - r * 0.13, hatY + r * 0.13);
+  // the crown is dented and leans back
   ctx.beginPath();
-  ctx.roundRect(hx - r * 0.38, hatY - r * 0.62, r * 0.76, r * 0.62, r * 0.05);
-  paint(p, '#262a36', hatY - r * 0.62, hatY);
-  ctx.fillStyle = p.flash ? '#fff' : '#d6334a';
+  ctx.moveTo(hx - r * 0.38, hatY);
+  ctx.quadraticCurveTo(hx - r * 0.38, hatY - r * 0.36, hx - r * 0.54, hatY - r * 0.66);
+  ctx.lineTo(hx - r * 0.2, hatY - r * 0.74);
+  ctx.lineTo(hx - r * 0.06, hatY - r * 0.64);
+  ctx.lineTo(hx + r * 0.3, hatY - r * 0.72);
+  ctx.quadraticCurveTo(hx + r * 0.42, hatY - r * 0.4, hx + r * 0.38, hatY);
+  ctx.closePath();
+  paint(p, '#2c2f3d', hatY - r * 0.72, hatY);
+  ink(p, const [
+    [-0.02, -1.56, 0.0, -1.42, 0.08, -1.34],
+  ], color: '#0b0910', width: 0.045);
+  ctx.fillStyle = p.flash ? '#fff' : '#a92a3c';
   ctx.fillRect(hx - r * 0.38, hatY - r * 0.2, r * 0.76, r * 0.12);
   if (!p.flash) {
     ctx.fillStyle = '#2f9e4f';

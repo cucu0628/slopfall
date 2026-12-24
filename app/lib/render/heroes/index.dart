@@ -13,6 +13,7 @@ import 'engineer.dart';
 import 'knight.dart';
 import 'mage.dart';
 import 'necro.dart';
+import 'priest.dart';
 import 'ranger.dart';
 import 'shared.dart';
 import 'snowman.dart';
@@ -44,6 +45,8 @@ void drawCharacterBody(Ctx2D ctx, String charId, double x, double y, double r, d
       berserker(p, walk, a, ly);
     case 'snowman':
       snowman(p, walk, a, ly, c.accent, t);
+    case 'priest':
+      priest(p, walk, a, ly, c.accent, t);
   }
   ctx.restore();
 }

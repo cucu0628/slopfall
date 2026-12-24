@@ -7,7 +7,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../game/touch.dart';
-import '../render/canvas2d.dart' show cssColor;
+import '../render/canvas2d.dart';
+import '../render/heroes/shared.dart' show ellipse;
+import '../render/hud_ink.dart';
 
 class TouchControls extends StatefulWidget {
   final TouchState state;
@@ -65,7 +67,7 @@ class _TouchControlsState extends State<TouchControls> {
               size: 88,
               label: '★',
               cd: widget.abilityCd,
-              color: t.aiming ? const Color(0xffffb46b) : cssColor(widget.abilityColor),
+              color: t.aiming ? '#ffb46b' : widget.abilityColor,
               pressed: t.ability || t.aiming,
             ),
           ),
@@ -77,15 +79,15 @@ class _TouchControlsState extends State<TouchControls> {
             onPointerDown: (_) => setState(() => t.dash = true),
             onPointerUp: (_) => setState(() => t.dash = false),
             onPointerCancel: (_) => setState(() => t.dash = false),
-            child: _RoundButton(size: 66, label: '»', cd: widget.dashCd, color: const Color(0xff9ad8ff), pressed: t.dash),
+            child: _RoundButton(size: 66, label: '»', cd: widget.dashCd, color: '#e9853c', pressed: t.dash),
           ),
         ),
         Positioned(
-          right: mm + 22 + pad.right,
+          right: mm + 28 + pad.right,
           top: 84 + pad.top,
           child: Listener(
             onPointerDown: (_) => widget.onPause(),
-            child: const _RoundButton(size: 44, label: '❚❚', cd: 0, color: Color(0x40ffffff), pressed: false, fontSize: 14, glow: false),
+            child: const _RoundButton(size: 44, label: '❚❚', cd: 0, color: iron, pressed: false, fontSize: 14, lit: false),
           ),
         ),
       ],
@@ -99,18 +101,17 @@ class _Stick extends CustomPainter {
 
   @override
   void paint(Canvas c, Size s) {
-    const center = Offset(62, 62);
-    c.drawCircle(center, 61, Paint()..color = const Color(0x0fffffff));
-    c.drawCircle(
-        center,
-        61,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = const Color(0x33ffffff));
-    final knob = center + Offset(kx, ky);
-    c.drawCircle(knob, 27, Paint()..color = const Color.fromRGBO(130, 170, 255, 0.4)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
-    c.drawCircle(knob, 27, Paint()..color = const Color(0x4dffffff));
+    final g = Ctx2D(c);
+    ellipse(g, 62, 62, 58, 58);
+    g.fillStyle = 'rgba(11,9,16,0.3)';
+    g.fill();
+    for (final (color, width) in const [('rgba(11,9,16,0.7)', 7.0), ('rgba(133,116,127,0.55)', 2.6)]) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
+    }
+    inkSocket(g, 62 + kx, 62 + ky, 26, 0, '#e9853c');
+    g.dispose();
   }
 
   @override
@@ -120,12 +121,12 @@ class _Stick extends CustomPainter {
 class _RoundButton extends StatelessWidget {
   final double size, cd;
   final String label;
-  final Color color;
+  final String color;
   final bool pressed;
   final double fontSize;
-  final bool glow;
+  final bool lit;
 
-  const _RoundButton({required this.size, required this.label, required this.cd, required this.color, required this.pressed, this.fontSize = 30, this.glow = true});
+  const _RoundButton({required this.size, required this.label, required this.cd, required this.color, required this.pressed, this.fontSize = 30, this.lit = true});
 
   @override
   Widget build(BuildContext context) {
@@ -135,45 +136,31 @@ class _RoundButton extends StatelessWidget {
       duration: const Duration(milliseconds: 80),
       child: CustomPaint(
         size: Size.square(size),
-        painter: _Cooldown(cd, ready && glow ? color : const Color(0x40ffffff), ready && glow),
+        painter: _Cooldown(cd, color, lit),
         child: SizedBox(
           width: size,
           height: size,
-          child: Center(child: Text(label, style: TextStyle(color: Colors.white, fontSize: fontSize, fontWeight: FontWeight.w700))),
+          child: Center(child: Text(label, style: TextStyle(color: ready ? const Color(0xfff6ecdc) : const Color(0xffa39587), fontSize: fontSize, fontWeight: FontWeight.w700, shadows: const [Shadow(color: Color(0xff0b0910), offset: Offset(0, 2))]))),
         ),
       ),
     );
   }
 }
 
-/// Conic cooldown fill: the dark sector is the remaining cooldown.
+/// The button's iron socket, filling up as it recovers.
 class _Cooldown extends CustomPainter {
   final double cd;
-  final Color border;
-  final bool glow;
-  _Cooldown(this.cd, this.border, this.glow);
+  final String color;
+  final bool lit;
+  _Cooldown(this.cd, this.color, this.lit);
 
   @override
   void paint(Canvas c, Size s) {
-    final center = s.center(Offset.zero);
-    final r = s.width / 2;
-    if (glow) {
-      c.drawCircle(center, r, Paint()..color = border.withValues(alpha: 0.6)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
-    }
-    c.drawCircle(center, r, Paint()..color = const Color.fromRGBO(36, 46, 86, 0.8));
-    if (cd > 0) {
-      c.drawArc(Rect.fromCircle(center: center, radius: r), -math.pi / 2, math.pi * 2 * cd.clamp(0, 1), true,
-          Paint()..color = const Color.fromRGBO(6, 8, 18, 0.85));
-    }
-    c.drawCircle(
-        center,
-        r - 1,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = border);
+    final g = Ctx2D(c);
+    inkSocket(g, s.width / 2, s.height / 2, s.width / 2 - 2, cd, color, lit: lit);
+    g.dispose();
   }
 
   @override
-  bool shouldRepaint(_Cooldown old) => old.cd != cd || old.border != border || old.glow != glow;
+  bool shouldRepaint(_Cooldown old) => old.cd != cd || old.color != color || old.lit != lit;
 }

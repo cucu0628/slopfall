@@ -40,6 +40,8 @@ dependencies:
   url_launcher: ^6.3.3
   wakelock_plus: ^1.8.2
   web: ^1.1.2
+  nightfall_relay:
+    path: ../packages/nightfall_relay
   nightfall_sim:
     path: ../packages/nightfall_sim
   window_manager: 0.5.2
@@ -68,6 +70,7 @@ flutter:
   assets:
     - assets/icon/
     - assets/patch_notes.json
+    - assets/sounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -82,23 +85,31 @@ flutter:
 
 
   fonts:
+    # Grenze Gotisch (display) and Grenze (text), subsetted to Latin (OFL, see assets/fonts/OFL-Grenze.txt)
+    - family: NightfallDisplay
+      fonts:
+        - asset: assets/fonts/NightfallDisplay-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/NightfallDisplay-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NightfallDisplay-Black.ttf
+          weight: 900
+    - family: NightfallText
+      fonts:
+        - asset: assets/fonts/NightfallText-Regular.ttf
+        - asset: assets/fonts/NightfallText-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NightfallText-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/NightfallText-ExtraBold.ttf
+          weight: 800
+    # Noto Sans (OFL): symbols and arrows the Grenze subsets lack
     - family: NightfallSans
       fonts:
         - asset: assets/fonts/NightfallSans-Regular.ttf
         - asset: assets/fonts/NightfallSans-SemiBold.ttf
           weight: 600
         - asset: assets/fonts/NightfallSans-Bold.ttf
-          weight: 700
-        - asset: assets/fonts/NightfallSans-ExtraBold.ttf
-          weight: 800
-        - asset: assets/fonts/NightfallSans-Black.ttf
-          weight: 900
-    - family: NightfallSerif
-      fonts:
-        - asset: assets/fonts/NightfallSerif-Regular.ttf
-        - asset: assets/fonts/NightfallSerif-Italic.ttf
-          style: italic
-        - asset: assets/fonts/NightfallSerif-Bold.ttf
           weight: 700
     - family: NightfallIconsA
       fonts:

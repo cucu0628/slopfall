@@ -1,6 +1,9 @@
-// Codex screen: a bestiary laid out like a book. Chapter tabs on top, the
-// entry index on the left page, the selected enemy on the right page. On
-// narrow screens the index becomes a strip above the page.
+// Codex screen: chapters across the top, the chapter's entries as a board of
+// small figures, and the chosen one standing in a chapel window beside its
+// text. Drawn in the title scene's ink style, over the same scene.
+//
+// A page at rest schedules no frames: figures are images recorded once (see
+// codex_figure.dart), and choosing an entry only relights the right side.
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -10,44 +13,40 @@ import 'package:flutter/services.dart';
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 import '../../render/canvas2d.dart';
-import '../../render/entities/enemies.dart';
-import '../canvas_view.dart';
 import '../codex_entries.dart';
-import '../icon_glyph.dart';
+import '../codex_figure.dart';
 import '../theme.dart';
 
-const Map<String, String> _summonedBy = {'slimelet': 'Slime', 'egg': 'Brood Mother', 'skeleton': 'Necro Lord'};
-
-enum _Kind { enemy, hero, weapon }
+const Map<String, String> _summonedBy = {'slimelet': 'Slime', 'egg': 'Brood Mother', 'skeleton': 'Necro Lord', 'phylactery': 'Necro Lord', 'eyelet': 'Void Eye'};
 
 class _Chapter {
   final String title;
-  final _Kind kind;
+  final CodexKind kind;
   final List<InlineSpan> note;
   final List<String> ids; // entry keys, see [_key]
-  _Chapter(this.title, this.note, List<String> raw, [this.kind = _Kind.enemy]) : ids = [for (final id in raw) _key(kind, id)];
+  _Chapter(this.title, this.note, List<String> raw, [this.kind = CodexKind.enemy]) : ids = [for (final id in raw) _key(kind, id)];
 }
 
 /// Enemies, heroes and weapons share one book, so entry keys carry their kind.
-String _key(_Kind k, String id) => '${k.name}:$id';
-_Kind _kindOf(String key) => _Kind.values.byName(key.substring(0, key.indexOf(':')));
+String _key(CodexKind k, String id) => '${k.name}:$id';
+CodexKind _kindOf(String key) => CodexKind.values.byName(key.substring(0, key.indexOf(':')));
 String _idOf(String key) => key.substring(key.indexOf(':') + 1);
 
 String _nameOf(String key) {
   final id = _idOf(key);
   return switch (_kindOf(key)) {
-    _Kind.enemy => enemyDefs[id]!.name,
-    _Kind.hero => characterDefs[id]!.name,
-    _Kind.weapon => weaponDefs[id]!.name,
+    CodexKind.enemy => enemyDefs[id]!.name,
+    CodexKind.hero => characterDefs[id]!.name,
+    CodexKind.weapon => weaponDefs[id]!.name,
   };
 }
 
 Color _colorOf(String key) {
   final id = _idOf(key);
   return cssColor(switch (_kindOf(key)) {
-    _Kind.enemy => enemyDefs[id]!.color,
-    _Kind.hero => characterDefs[id]!.accent,
-    _Kind.weapon => weaponDefs[id]!.color,
+    CodexKind.enemy => enemyDefs[id]!.color,
+    CodexKind.hero => characterDefs[id]!.accent,
+    CodexKind.weapon => weaponDefs[id]!.color,
   });
 }
 
@@ -71,9 +70,9 @@ final List<_Chapter> _chapters = [
   _Chapter(
     'Bosses',
     [
-      const TextSpan(text: 'One arrives every $bossEvery waves, two at once from wave 20. Below 50% HP they become '),
-      _b('enraged'),
-      const TextSpan(text: '.'),
+      TextSpan(text: 'One arrives every $bossEvery waves. Once you have met them all, from wave $pairedBossWave, they come in pairs. Each fights in '),
+      _b('three phases'),
+      const TextSpan(text: ', and is open to extra damage while it reels.'),
     ],
     bossOrder,
   ),
@@ -94,7 +93,7 @@ final List<_Chapter> _chapters = [
       const TextSpan(text: '. Level-ups can improve it up to level $abilityMaxLevel; abilities also grow with the waves so they never fall behind.'),
     ],
     characterIds,
-    _Kind.hero,
+    CodexKind.hero,
   ),
   _Chapter(
     'Arsenal',
@@ -103,8 +102,8 @@ final List<_Chapter> _chapters = [
       _b('evolution perk'),
       const TextSpan(text: ' you own evolves from the next chest.'),
     ],
-    [...weaponIds, ...uniqueWeaponIds],
-    _Kind.weapon,
+    [...weaponIds, ...coopWeaponIds, ...uniqueWeaponIds],
+    CodexKind.weapon,
   ),
 ];
 
@@ -114,11 +113,11 @@ final List<String> _order = [for (final c in _chapters) ...c.ids];
 String _tagFor(String key) {
   final id = _idOf(key);
   switch (_kindOf(key)) {
-    case _Kind.hero:
+    case CodexKind.hero:
       return 'Hero · ${characterDefs[id]!.title}';
-    case _Kind.weapon:
-      return weaponDefs[id]!.unique ? "Unique · Goldfang's treasure" : 'Weapon';
-    case _Kind.enemy:
+    case CodexKind.weapon:
+      return weaponDefs[id]!.unique ? "Unique · Goldfang's treasure" : (weaponDefs[id]!.coop ? 'Weapon · only in co-op' : 'Weapon');
+    case CodexKind.enemy:
       final d = enemyDefs[id]!;
       if (d.boss && !bossOrder.contains(d.id)) return 'Secret boss · rare, from wave $secretFirstWave';
       if (d.boss) return 'Boss · wave ${(bossOrder.indexOf(d.id) + 1) * bossEvery}';
@@ -126,95 +125,15 @@ String _tagFor(String key) {
   }
 }
 
-String _pad2(int n) => n.toString().padLeft(2, '0');
+int _chapterOf(String key) => _chapters.indexWhere((c) => c.ids.contains(key));
 
-// ---------------------------------------------------------------- portraits
+String _current = _order[0];
 
-enum _Book {
-  classic, winter;
+/// The open entry, for tests.
+@visibleForTesting
+String get codexCurrent => _current;
 
-  Color get accent => this == winter ? const Color(0xff9eeaff) : Nf.gold;
-  Color get edge => this == winter ? const Color(0xff457e9c) : Nf.goldLine;
-  Color get paper => this == winter ? const Color(0xff102338) : const Color(0xff16142a);
-  Color get ink => this == winter ? const Color(0xffd5ecfa) : const Color(0xffdcd5c1);
-
-  // Only render a set on first opening that edition. Switching themes while
-  // a previous load finishes cannot overwrite the other set.
-  static final _ready = <_Book, Map<String, ui.Image>>{};
-  static final _cache = <_Book, Future<Map<String, ui.Image>>>{};
-  Map<String, ui.Image>? get images => _ready[this];
-  Future<Map<String, ui.Image>> get portraits => _cache.putIfAbsent(this, () async => _ready[this] = await _loadPortraits(this == winter));
-}
-
-/// Draws the enemy on a scratch canvas, then crops and fits it into a square portrait.
-Future<ui.Image> _renderPortrait(Enemy e, int size, bool winter) async {
-  // bosses need room for their reach; regular enemies fit a much smaller scratch
-  final w = e.boss ? 420 : 240;
-  // Draw small figures near portrait resolution so fine details stay sharp.
-  final scale = e.boss ? 1.0 : 4.0;
-  final cx = w / (2 * scale), cy = cx;
-  if (e.type == 'wyrm') {
-    e.ang = 0;
-    e.trail = [for (var i = 0; i < 9; i++) ...[cx - i * 22, cy + math.sin(i * 0.8) * 16]];
-  }
-  final scratch = offscreen(w, w, (g) {
-    g.scale(scale, scale);
-    drawEnemy(g, e, cx, cy, 0.4, 0, 1, winter: winter);
-  });
-  // bounding box of everything drawn: scan inwards from each edge and stop at
-  // the first visible pixel (one RGBA pixel per word, alpha in the top byte)
-  final px = (await scratch.image.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint32List();
-  bool seen(int x, int y) => px[y * w + x] >>> 24 >= 8;
-  bool row(int y) {
-    for (var x = 0; x < w; x++) {
-      if (seen(x, y)) return true;
-    }
-    return false;
-  }
-
-  var y0 = 0, y1 = w - 1;
-  while (y0 < w && !row(y0)) {
-    y0++;
-  }
-  if (y0 == w) return offscreen(size, size, (_) {}).image;
-  while (!row(y1)) {
-    y1--;
-  }
-  bool col(int x) {
-    for (var y = y0; y <= y1; y++) {
-      if (seen(x, y)) return true;
-    }
-    return false;
-  }
-
-  var x0 = 0, x1 = w - 1;
-  while (!col(x0)) {
-    x0++;
-  }
-  while (!col(x1)) {
-    x1--;
-  }
-  final bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  // small enemies stay smaller so sizes still read relative to each other
-  final k = math.min((size * 0.88) / math.max(bw, bh), (size / 160) * 3.2 / scale);
-  final out = offscreen(size, size, (g) {
-    g.drawImageRegion(scratch, x0, y0, bw, bh, (size - bw * k) / 2, (size - bh * k) / 2, bw * k, bh * k);
-  });
-  scratch.dispose();
-  return out.image;
-}
-
-Future<Map<String, ui.Image>> _loadPortraits(bool winter) async {
-  // a throwaway game gives real enemy objects for the renderer to draw
-  final s = createGame(1, [const PlayerSetup('codex', 'knight')]);
-  final out = <String, ui.Image>{};
-  for (final key in _order) {
-    if (_kindOf(key) != _Kind.enemy) continue;
-    final id = _idOf(key);
-    out[id] = await _renderPortrait(spawnEnemy(s, id, 0, 0, const EnemyScale(hp: 1, dmg: 1, speed: 1)), 160, winter);
-  }
-  return out;
-}
+const _ink = Color(0xff0b0910);
 
 // --------------------------------------------------------------- the screen
 
@@ -227,67 +146,42 @@ class CodexScreen extends StatefulWidget {
   State<CodexScreen> createState() => _CodexScreenState();
 }
 
-String _current = _order[0];
-
 class _CodexScreenState extends State<CodexScreen> {
   final FocusNode _focus = FocusNode();
-  final ScrollController _pageScroll = ScrollController();
-  int _turns = 0;
 
-  int get _chapter => _chapters.indexWhere((c) => c.ids.contains(_current));
-
-  _Book get book => widget.winter ? _Book.winter : _Book.classic;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(CodexScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.winter != widget.winter) _load();
-  }
-
-  Future<void> _load() async {
-    final edition = book;
-    if (edition.images != null) return;
-    await edition.portraits;
-    if (mounted && book == edition) setState(() {});
-  }
+  /// Entries per row on the board, for the up and down keys (1: a strip).
+  int _cols = 3;
 
   @override
   void dispose() {
     _focus.dispose();
-    _pageScroll.dispose();
     super.dispose();
   }
 
-  void _select(String id) {
-    setState(() {
-      _current = id;
-      _turns++;
-    });
-    if (_pageScroll.hasClients) _pageScroll.jumpTo(0);
+  void _select(String key) {
+    if (key != _current) setState(() => _current = key);
   }
 
-  void _turn(int dir) {
-    final i = _order.indexOf(_current) + dir;
+  void _step(int by) {
+    final i = _order.indexOf(_current) + by;
     if (i >= 0 && i < _order.length) _select(_order[i]);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
-    final k = e.logicalKey;
-    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowRight) {
-      _turn(1);
-    } else if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowLeft) {
-      _turn(-1);
-    } else if (k == LogicalKeyboardKey.escape) {
-      widget.onBack();
-    } else {
-      return KeyEventResult.ignored;
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+        _step(1);
+      case LogicalKeyboardKey.arrowLeft:
+        _step(-1);
+      case LogicalKeyboardKey.arrowDown:
+        _step(_cols);
+      case LogicalKeyboardKey.arrowUp:
+        _step(-_cols);
+      case LogicalKeyboardKey.escape:
+        widget.onBack();
+      default:
+        return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
   }
@@ -295,267 +189,358 @@ class _CodexScreenState extends State<CodexScreen> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    // phones in landscape: the book fills the screen, Back sits in its header
     final compact = Nf.compact(context) && size.width > size.height;
     final narrow = size.width <= 760 && !compact;
-    final spreadH = compact
-        ? math.max(220.0, size.height - MediaQuery.paddingOf(context).vertical - 124)
-        : math.max(380.0, math.min(540.0, size.height - 290));
-    final back = NfButton('Back', size: compact ? BtnSize.sm : BtnSize.md, onPressed: widget.onBack);
+    _cols = narrow ? 1 : (compact ? 2 : 3);
+    final chapter = _chapters[_chapterOf(_current)];
+    final title = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Codex',
+          style: Nf.display(size: compact ? 28 : 42, weight: FontWeight.w900).copyWith(height: 1, shadows: const [Shadow(color: _ink, offset: Offset(0, 3))]),
+        ),
+        if (widget.winter) ...[
+          const SizedBox(width: Nf.s2),
+          Icon(Icons.ac_unit_rounded, size: compact ? 16 : 22, color: const Color(0xffa5ecff)),
+        ],
+      ],
+    );
+    final tabs = [
+      for (final c in _chapters)
+        MenuEntry(c.title, size: compact ? 17 : 20, primary: c == chapter, onPressed: () => _select(c.ids[0])),
+    ];
+    final back = NfButton('Back', size: BtnSize.sm, onPressed: widget.onBack);
+    // the board keeps its tiles while the entry changes, the page is relit
+    final board = _Board(chapter: chapter, current: _current, cols: _cols, compact: compact, winter: widget.winter, onSelect: _select);
+    final page = _Page(_current, key: ValueKey(_current), compact: compact, narrow: narrow, winter: widget.winter, onSelect: _select);
+    final Widget body;
+    if (narrow) {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: 92, child: board),
+          Expanded(child: page),
+        ],
+      );
+    } else {
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: compact ? 198 : 322, child: RepaintBoundary(child: board)),
+          Expanded(child: RepaintBoundary(child: page)),
+        ],
+      );
+    }
     return Focus(
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
-      child: ScreenLayer(
-        children: [
-          Container(
-            width: math.min(1040, size.width - Nf.s4 * 2),
-            padding: EdgeInsets.all(narrow || compact ? Nf.s3 : Nf.s5),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Nf.rLg),
-              border: Border.all(color: book.edge),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: widget.winter
-                    ? const [Color(0xff1c4862), Color(0xff0a192d)]
-                    : const [Color(0xff1a1731), Color(0xff100e20)],
-              ),
-              boxShadow: Nf.lite ? null : Nf.shadow2,
-            ),
-            child: CustomPaint(
-              foregroundPainter: _Corners(book),
+      child: ColoredBox(
+        color: Nf.scrim,
+        child: SafeArea(
+          minimum: EdgeInsets.symmetric(horizontal: compact || narrow ? Nf.s3 : Nf.s6, vertical: compact ? Nf.s2 : Nf.s4),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180, maxHeight: 760),
               child: Column(
                 children: [
-                  if (compact) ...[
-                    Stack(alignment: Alignment.center, children: [
-                      _title(compact),
-                      Align(alignment: Alignment.centerLeft, child: back),
-                    ]),
-                    const SizedBox(height: Nf.s2),
-                  ] else ...[
-                    _title(compact),
-                    const SizedBox(height: Nf.s1),
-                    Text('Everything that walks the night, and how to fight it', style: Nf.display(size: Nf.fsSm, weight: FontWeight.w400, color: Nf.muted, italic: true)),
-                    const SizedBox(height: Nf.s4),
-                  ],
-                  _tabs(narrow),
-                  if (narrow) ...[
-                    _strip(),
-                    const SizedBox(height: Nf.s2),
-                    _pageBox(height: math.max(380.0, size.height - 330)),
-                  ] else
-                    Container(
-                      height: spreadH,
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: book.paper,
-                        borderRadius: BorderRadius.circular(Nf.rMd),
-                        border: Border.all(color: book.edge),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // separate layers: hovering the index or turning a page
-                          // repaints only its own side, not the whole tome
-                          SizedBox(width: (size.width * 0.28).clamp(220.0, 300.0), child: RepaintBoundary(child: _index())),
-                          Expanded(child: RepaintBoundary(child: _page())),
-                        ],
-                      ),
+                  Row(
+                    children: [
+                      title,
+                      if (narrow)
+                        const Spacer()
+                      else
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: Nf.s3),
+                            child: FittedBox(fit: BoxFit.scaleDown, child: Row(spacing: compact ? Nf.s1 : Nf.s3, children: tabs)),
+                          ),
+                        ),
+                      back,
+                    ],
+                  ),
+                  if (narrow) Wrap(children: tabs),
+                  SizedBox(height: compact ? Nf.s1 : Nf.s3),
+                  Expanded(
+                    child: CustomPaint(
+                      painter: _Slab(widget.winter),
+                      child: Padding(padding: const EdgeInsets.all(5), child: body),
                     ),
+                  ),
                 ],
               ),
             ),
           ),
-          if (!compact) back,
-        ],
+        ),
       ),
     );
   }
+}
 
-  Widget _title(bool compact) {
-    if (!widget.winter) return const ScreenTitle('Codex');
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (!compact) const Expanded(child: CustomPaint(size: Size.fromHeight(48), painter: _WinterGrove())),
-        Icon(Icons.ac_unit_rounded, color: book.accent, size: 18),
-        const SizedBox(width: Nf.s3),
-        const ScreenTitle('Codex', color: Color(0xffe6faff), glow: ScreenTitle.blueGlow),
-        const SizedBox(width: Nf.s3),
-        Icon(Icons.ac_unit_rounded, color: book.accent, size: 18),
-        if (!compact) const Expanded(child: CustomPaint(size: Size.fromHeight(48), painter: _WinterGrove(mirror: true))),
-      ],
+/// The dark slab everything is laid out on: flat colour, a heavy ink outline
+/// and a chipped, lit edge.
+class _Slab extends CustomPainter {
+  final bool winter;
+  const _Slab(this.winter);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final path = chamferPath((Offset.zero & s).deflate(2), 12);
+    c.drawPath(path, Paint()..color = winter ? const Color(0xff142131) : const Color(0xff191622));
+    c.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 5
+        ..color = _ink,
     );
-  }
-
-  Widget _tabs(bool narrow) => Wrap(
-        alignment: WrapAlignment.center,
-        spacing: Nf.s1,
-        runSpacing: Nf.s1,
-        children: [
-          for (var i = 0; i < _chapters.length; i++)
-            _Tab(book: book, chapter: _chapters[i], active: i == _chapter, dense: Nf.compact(context), onTap: () => _select(_chapters[i].ids[0])),
-        ],
-      );
-
-  Widget _portrait(String key, double size) {
-    final id = _idOf(key);
-    switch (_kindOf(key)) {
-      case _Kind.hero:
-        return HeroPortrait(id, size: size);
-      case _Kind.weapon:
-        final w = weaponDefs[id]!;
-        return SizedBox(width: size, height: size, child: Center(child: IconGlyph(w.icon, size: size * 0.55, color: cssColor(w.color))));
-      case _Kind.enemy:
-        final img = book.images?[id];
-        if (img == null) return SizedBox(width: size, height: size);
-        return RawImage(image: img, width: size, height: size, filterQuality: FilterQuality.medium);
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2
+      ..color = winter ? const Color(0xff6d93b5) : const Color(0xff5d5475);
+    final w = s.width;
+    for (final (a, b) in [(0.0, 0.31), (0.32, 0.36), (0.375, 0.78), (0.8, 1.0)]) {
+      c.drawLine(Offset(18 + (w - 36) * a, 6), Offset(18 + (w - 36) * b, 6), edge);
     }
   }
 
-  Widget _index() {
-    final ch = _chapters[_chapter];
-    return Container(
-      decoration: const BoxDecoration(
-        border: Border(right: BorderSide(color: Nf.lineFaint)),
-        gradient: LinearGradient(begin: Alignment.centerRight, end: Alignment.centerLeft, stops: [0, 0.08], colors: [Color(0x66000000), Color(0x00000000)]),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: Nf.s2, vertical: Nf.s3),
-        children: [
-          for (final id in ch.ids) _Entry(id: id, active: id == _current, portrait: _portrait(id, 40), onTap: () => _select(id)),
-          const SizedBox(height: Nf.s3),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: Nf.s2), child: _note(ch)),
-        ],
-      ),
-    );
-  }
+  @override
+  bool shouldRepaint(_Slab old) => old.winter != winter;
+}
 
-  Widget _strip() {
-    final ch = _chapters[_chapter];
-    return Container(
-      height: 72,
-      decoration: BoxDecoration(color: book.paper, border: Border.all(color: book.edge), borderRadius: BorderRadius.circular(Nf.rMd)),
-      child: ListView(
+/// The chapter's entries: a grid of figures, or a strip on narrow screens.
+class _Board extends StatelessWidget {
+  final _Chapter chapter;
+  final String current;
+  final int cols;
+  final bool compact, winter;
+  final ValueChanged<String> onSelect;
+  const _Board({required this.chapter, required this.current, required this.cols, required this.compact, required this.winter, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = compact ? 84.0 : (cols == 1 ? 76.0 : 92.0);
+    final h = compact ? 66.0 : (cols == 1 ? 76.0 : 96.0);
+    const gap = 6.0;
+    final tiles = [
+      for (final key in chapter.ids)
+        _Tile(key, key: ValueKey(key), size: Size(w, h), active: key == current, winter: winter, onTap: () => onSelect(key)),
+    ];
+    if (cols == 1) {
+      return ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.all(Nf.s1),
+        padding: const EdgeInsets.all(Nf.s2),
+        itemCount: tiles.length,
+        separatorBuilder: (_, _) => const SizedBox(width: gap),
+        itemBuilder: (_, i) => tiles[i],
+      );
+    }
+    return SingleChildScrollView(
+      // a new chapter starts at its top
+      key: ValueKey(chapter.title),
+      padding: EdgeInsets.all(compact ? Nf.s2 : Nf.s3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final id in ch.ids)
-            GestureDetector(
-              onTap: () => _select(id),
-              child: Container(
-                width: 60,
-                margin: const EdgeInsets.only(right: 2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Nf.rSm),
-                  color: id == _current ? Nf.mix(_colorOf(id), 0.22) : null,
-                  border: id == _current ? Border(bottom: BorderSide(color: _colorOf(id), width: 2)) : null,
-                ),
-                child: Center(child: _portrait(id, 52)),
-              ),
-            ),
+          Wrap(spacing: gap, runSpacing: gap, children: tiles),
+          const SizedBox(height: Nf.s3),
+          Text.rich(
+            TextSpan(children: chapter.note),
+            style: Nf.ui(size: compact ? Nf.fsXs : Nf.fsSm, color: Nf.muted, height: 1.35),
+          ),
         ],
       ),
     );
   }
+}
 
-  Widget _note(_Chapter ch) => Text.rich(TextSpan(children: ch.note), style: Nf.ui(size: Nf.fsXs, color: Nf.faint, height: 1.5));
+/// One entry on the board.
+class _Tile extends StatefulWidget {
+  final String id;
+  final Size size;
+  final bool active, winter;
+  final VoidCallback onTap;
+  const _Tile(this.id, {super.key, required this.size, required this.active, required this.winter, required this.onTap});
 
-  Widget _pageBox({required double height}) => Container(
-        height: height,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: book.paper, borderRadius: BorderRadius.circular(Nf.rMd), border: Border.all(color: book.edge)),
-        child: RepaintBoundary(child: _page()),
-      );
+  @override
+  State<_Tile> createState() => _TileState();
+}
 
-  Widget _page() {
-    final key = _current;
-    final c = _colorOf(key);
-    final i = _order.indexOf(key);
-    final compact = Nf.compact(context);
-    final plate = compact ? 96.0 : 132.0;
-    final gold = switch (_kindOf(key)) {
-      _Kind.enemy => enemyDefs[_idOf(key)]!.boss,
-      _Kind.weapon => weaponDefs[_idOf(key)]!.unique,
-      _Kind.hero => false,
-    };
-    final page = Column(
+class _TileState extends State<_Tile> with TickerProviderStateMixin, IronMotion<_Tile> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_Tile old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _reveal();
+  }
+
+  /// Keeps the chosen tile in sight when the keys move past the edge.
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    for (final policy in [ScrollPositionAlignmentPolicy.keepVisibleAtEnd, ScrollPositionAlignmentPolicy.keepVisibleAtStart]) {
+      if (mounted) Scrollable.ensureVisible(context, alignmentPolicy: policy);
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final c = _colorOf(w.id);
+    final name = _nameOf(w.id);
+    final figure = Size(w.size.width - 14, w.size.height - 28);
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 3),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          CodexFigure(_kindOf(w.id), _idOf(w.id), size: figure, winter: w.winter),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              name,
+              style: Nf.display(size: 14, weight: w.active ? FontWeight.w700 : FontWeight.w500, color: w.active ? Nf.text : Nf.muted).copyWith(height: 1.1),
+            ),
+          ),
+        ],
+      ),
+    );
+    return FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowHoverHighlight: hoverChanged,
+      onShowFocusHighlight: focusChanged,
+      actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => fire(w.onTap))},
+      child: Semantics(
+        button: true,
+        selected: w.active,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => fire(w.onTap),
+          child: SizedBox.fromSize(
+            size: w.size,
+            child: CustomPaint(
+              painter: _TilePlate(c, w.active, heat, flare),
+              child: content,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TilePlate extends CustomPainter {
+  final Color c;
+  final bool active;
+  final Animation<double> heat, flare;
+  _TilePlate(this.c, this.active, this.heat, this.flare) : super(repaint: Listenable.merge([heat, flare]));
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final path = chamferPath((Offset.zero & s).deflate(1.5), 6);
+    const cold = Color(0xff100e17);
+    final base = active ? Color.lerp(cold, c, 0.3)! : Color.lerp(cold, const Color(0xff3a2430), heat.value)!;
+    canvas.drawPath(path, Paint()..color = Color.lerp(base, Nf.ember, 0.35 * flare.value)!);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = active ? 2.5 : 2
+        ..color = active ? Nf.ember : Color.lerp(_ink, const Color(0xff9a6240), heat.value)!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TilePlate old) => old.c != c || old.active != active || old.heat != heat || old.flare != flare;
+}
+
+/// The chosen entry: its figure in the window, its text beside it.
+class _Page extends StatelessWidget {
+  final String id;
+  final bool compact, narrow, winter;
+  final ValueChanged<String> onSelect;
+  const _Page(this.id, {super.key, required this.compact, required this.narrow, required this.winter, required this.onSelect});
+
+  Color get _accent => winter ? const Color(0xff9eeaff) : const Color(0xffe0a366);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _colorOf(id);
+    final kind = _kindOf(id);
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: ListView(
-            controller: _pageScroll,
-            padding: EdgeInsets.all(compact ? Nf.s3 : Nf.s5),
-            children: [
-              Wrap(
-                spacing: Nf.s4,
-                runSpacing: Nf.s3,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    width: plate,
-                    height: plate,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(Nf.rMd),
-                      border: Border.all(color: gold ? book.edge : Nf.line),
-                      gradient: RadialGradient(colors: [Nf.mix(c, 0.18), const Color(0x00000000)]),
-                    ),
-                    child: Center(child: _portrait(key, plate - 12)),
-                  ),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('No. ${_pad2(i + 1)} · ${_tagFor(key)}', style: Nf.ui(size: Nf.fsXs, color: Nf.faint, weight: FontWeight.w600)),
-                        const SizedBox(height: Nf.s1),
-                        Text(_nameOf(key), style: Nf.display(size: Nf.fsXl + 4, color: Color.lerp(c, Colors.white, 0.45)!)),
-                        const SizedBox(height: Nf.s2),
-                        Wrap(spacing: Nf.s1, runSpacing: Nf.s1, children: [for (final t in _traits(key)) _Chip(t, c)]),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Nf.s3),
-              Row(children: [
-                Expanded(child: Divider(color: book.edge)),
-                Padding(padding: const EdgeInsets.symmetric(horizontal: Nf.s2), child: widget.winter ? Icon(Icons.ac_unit_rounded, size: 14, color: book.accent) : Text('◆', style: Nf.ui(size: 10, color: book.accent))),
-                Expanded(child: Divider(color: book.edge)),
-              ]),
-              const SizedBox(height: Nf.s3),
-              ...switch (_kindOf(key)) {
-                _Kind.enemy => _enemyBody(_idOf(key), c),
-                _Kind.hero => _heroBody(_idOf(key), c),
-                _Kind.weapon => _weaponBody(_idOf(key), c),
-              },
-              if (MediaQuery.sizeOf(context).width <= 760) ...[const SizedBox(height: Nf.s4), _note(_chapters[_chapter])],
-            ],
-          ),
+        Text(
+          _nameOf(id),
+          style: Nf.display(size: compact ? 28 : (narrow ? 32 : 42), weight: FontWeight.w900, color: Color.lerp(c, const Color(0xfffff4e0), 0.5)!)
+              .copyWith(height: 1, shadows: const [Shadow(color: _ink, offset: Offset(0, 2))]),
         ),
-        Container(
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Nf.lineFaint))),
-          padding: const EdgeInsets.symmetric(horizontal: Nf.s3, vertical: Nf.s1),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _TurnButton(book, '‹', i > 0 ? () => _turn(-1) : null),
-              Text('${i + 1} / ${_order.length}', style: Nf.ui(size: Nf.fsSm, color: Nf.muted)),
-              _TurnButton(book, '›', i < _order.length - 1 ? () => _turn(1) : null),
-            ],
-          ),
-        ),
+        const SizedBox(height: Nf.s1),
+        Text(_tagFor(id), style: Nf.ui(size: compact ? Nf.fsSm : Nf.fsMd, color: Nf.muted)),
+        const SizedBox(height: Nf.s2),
+        Wrap(spacing: Nf.s1, runSpacing: Nf.s1, children: [for (final t in _traits(id)) _Chip(t, c)]),
       ],
     );
-    // The page-turn animation replays on every selection. The page itself is
-    // its own layer, so each animation frame only moves and fades a picture
-    // that is already recorded instead of laying out and painting it again.
+    final text = [
+      SizedBox(height: compact ? Nf.s2 : Nf.s4),
+      ...switch (kind) {
+        CodexKind.enemy => _enemyBody(id, _idOf(id), c),
+        CodexKind.hero => _heroBody(_idOf(id), c),
+        CodexKind.weapon => _weaponBody(_idOf(id), c),
+      },
+    ];
+    Widget window(double w, double h) => _Window(id, size: Size(w, h), color: c, winter: winter);
+    final Widget page;
+    if (narrow) {
+      page = ListView(
+        padding: const EdgeInsets.fromLTRB(Nf.s3, 0, Nf.s3, Nf.s4),
+        children: [
+          Row(
+            children: [
+              window(136, 190),
+              const SizedBox(width: Nf.s3),
+              Expanded(child: head),
+            ],
+          ),
+          ...text,
+        ],
+      );
+    } else {
+      page = LayoutBuilder(
+        builder: (context, box) {
+          // the window takes what the text can spare
+          final w = compact ? 148.0 : (box.maxWidth * 0.37).clamp(190.0, 310.0);
+          final h = math.min(box.maxHeight - (compact ? 8 : 24), w * 1.75);
+          return Row(
+            children: [
+              window(w, h),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(compact ? Nf.s2 : Nf.s4, compact ? Nf.s2 : Nf.s4, compact ? Nf.s3 : Nf.s5, compact ? Nf.s2 : Nf.s4),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [head, ...text]),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
+    final simple = Nf.simple(context);
     return TweenAnimationBuilder<double>(
-      key: ValueKey(_turns),
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 260),
-      curve: Nf.ease,
-      builder: (context, k, child) => Opacity(opacity: 0.4 + 0.6 * k, child: Transform.translate(offset: Offset(12 * (1 - k), 0), child: child)),
+      tween: Tween(begin: Nf.still(context) ? 1 : 0, end: 1),
+      duration: Duration(milliseconds: simple ? 110 : 240),
+      curve: Curves.easeOutCubic,
+      builder: (context, k, child) => simple ? Kindled(alpha: 0.4 + 0.6 * k, child: child) : Kindled(light: 0.3 + 0.7 * k, child: child),
       child: RepaintBoundary(child: page),
     );
   }
@@ -563,23 +548,19 @@ class _CodexScreenState extends State<CodexScreen> {
   List<String> _traits(String key) {
     final id = _idOf(key);
     return switch (_kindOf(key)) {
-      _Kind.enemy => codexEntries[id]?.traits ?? const [],
-      _Kind.hero => [characterDefs[id]!.ability.name, 'Cooldown ${jsNum(characterDefs[id]!.ability.cd)}s'],
-      _Kind.weapon => [for (final e in weaponDefs[id]!.evos) e.name],
+      CodexKind.enemy => codexEntries[id]?.traits ?? const [],
+      CodexKind.hero => [characterDefs[id]!.ability.name, 'Cooldown ${jsNum(characterDefs[id]!.ability.cd)}s'],
+      CodexKind.weapon => [for (final e in weaponDefs[id]!.evos) e.name],
     };
   }
 
-  Widget _prose(String text) => Text(text, style: Nf.display(size: Nf.fsMd, weight: FontWeight.w400, color: book.ink).copyWith(height: 1.55));
+  Widget _prose(String text) => Text(text, style: Nf.ui(size: compact ? Nf.fsMd : Nf.fsMd + 1, height: 1.4));
 
   /// A tinted box with a label, for tips, abilities and evolutions.
   Widget _callout(String label, Color c, List<Widget> body) => Container(
         width: double.infinity,
         padding: const EdgeInsets.all(Nf.s3),
-        decoration: BoxDecoration(
-          color: Nf.mix(c, 0.07),
-          borderRadius: BorderRadius.circular(Nf.rMd),
-          border: Border(left: BorderSide(color: c, width: 2)),
-        ),
+        decoration: ShapeDecoration(color: Nf.mix(c, 0.07), shape: Nf.chamfer(Nf.rMd, color: Nf.mix(c, 0.4))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           NfLabel(label, color: c),
           const SizedBox(height: Nf.s1),
@@ -591,15 +572,15 @@ class _CodexScreenState extends State<CodexScreen> {
   Widget _link(String key, String caption) {
     final c = _colorOf(key);
     return GestureDetector(
-      onTap: () => _select(key),
+      onTap: () => onSelect(key),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Container(
           margin: const EdgeInsets.only(top: Nf.s1),
           padding: const EdgeInsets.symmetric(horizontal: Nf.s2, vertical: Nf.s1),
-          decoration: BoxDecoration(color: Nf.well, borderRadius: BorderRadius.circular(Nf.rSm), border: Border.all(color: Nf.mix(c, 0.35))),
+          decoration: ShapeDecoration(color: const Color(0xff0f0d16), shape: Nf.chamfer(Nf.rSm, color: Nf.mix(c, 0.4))),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            _portrait(key, 32),
+            CodexFigure(_kindOf(key), _idOf(key), size: const Size.square(32)),
             const SizedBox(width: Nf.s2),
             Flexible(
               child: Text.rich(
@@ -611,33 +592,58 @@ class _CodexScreenState extends State<CodexScreen> {
               ),
             ),
             const SizedBox(width: Nf.s2),
-            Text('›', style: Nf.ui(size: Nf.fsLg, color: book.accent)),
+            Text('›', style: Nf.ui(size: Nf.fsLg, color: _accent)),
           ]),
         ),
       ),
     );
   }
 
-  List<Widget> _enemyBody(String id, Color c) {
+  List<Widget> _enemyBody(String key, String id, Color c) {
     final d = enemyDefs[id]!;
     final entry = codexEntries[id];
-    final peers = [for (final k in _chapters[_chapter].ids) enemyDefs[_idOf(k)]!];
+    final peers = [for (final k in _chapters[_chapterOf(key)].ids) enemyDefs[_idOf(k)]!];
     double max(double Function(EnemyDef e) f) => peers.map(f).reduce(math.max);
     return [
-      _StatRow('Health', d.hp, max((e) => e.hp), c),
-      _StatRow('Damage', d.dmg, max((e) => e.dmg), c),
-      _StatRow('Speed', d.speed, max((e) => e.speed), c),
-      _StatRow('XP', d.xp, max((e) => e.xp), c),
+      StatBar('Health', d.hp, max((e) => e.hp), c, format: jsNum),
+      StatBar('Damage', d.dmg, max((e) => e.dmg), c, format: jsNum),
+      StatBar('Speed', d.speed, max((e) => e.speed), c, format: jsNum),
+      StatBar('XP', d.xp, max((e) => e.xp), c, format: jsNum),
       const SizedBox(height: Nf.s4),
       const NfLabel('Behaviour'),
       const SizedBox(height: Nf.s2),
       _prose(entry?.text ?? ''),
+      for (final (i, text) in (entry?.phases ?? const <String>[]).indexed) _phase(id, i, text, c),
       if (entry != null && entry.tip.isNotEmpty) ...[
         const SizedBox(height: Nf.s4),
-        _callout('How to survive', book.accent, [Text(entry.tip, style: Nf.ui(size: Nf.fsSm, height: 1.5))]),
+        _callout('How to survive', _accent, [Text(entry.tip, style: Nf.ui(size: Nf.fsSm, height: 1.5))]),
       ],
     ];
   }
+
+  /// One phase of a boss: what it looks like by then, and what it does.
+  Widget _phase(String id, int i, String text, Color c) => Padding(
+        padding: const EdgeInsets.only(top: Nf.s3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CodexFigure(CodexKind.enemy, id, size: Size.square(compact ? 52 : 68), winter: winter, phase: i),
+            const SizedBox(width: Nf.s3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${const ['I', 'II', 'III'][i]}  ${bossScripts[id]!.phases[i].name}',
+                    style: Nf.display(size: compact ? 16 : 18, weight: FontWeight.w700, color: Color.lerp(c, Colors.white, 0.4)!),
+                  ),
+                  Text(text, style: Nf.ui(size: Nf.fsSm, height: 1.4)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 
   List<Widget> _heroBody(String id, Color c) {
     final d = characterDefs[id]!;
@@ -645,8 +651,8 @@ class _CodexScreenState extends State<CodexScreen> {
     double max(double Function(CharacterDef h) f) => heroes.map(f).reduce(math.max);
     final line = Nf.ui(size: Nf.fsSm, height: 1.5);
     return [
-      _StatRow('Health', d.hp, max((h) => h.hp), c),
-      _StatRow('Speed', d.speed, max((h) => h.speed), c),
+      StatBar('Health', d.hp, max((h) => h.hp), c, format: jsNum),
+      StatBar('Speed', d.speed, max((h) => h.speed), c, format: jsNum),
       const SizedBox(height: Nf.s4),
       const NfLabel('Passive'),
       const SizedBox(height: Nf.s2),
@@ -667,7 +673,7 @@ class _CodexScreenState extends State<CodexScreen> {
       ]),
       const SizedBox(height: Nf.s4),
       const NfLabel('Starting weapon'),
-      _link(_key(_Kind.weapon, d.weapon), weaponDefs[d.weapon]!.desc),
+      _link(_key(CodexKind.weapon, d.weapon), weaponDefs[d.weapon]!.desc),
     ];
   }
 
@@ -680,16 +686,16 @@ class _CodexScreenState extends State<CodexScreen> {
     final users = [for (final h in characterDefs.values) if (h.weapon == id) h.id];
     final line = Nf.ui(size: Nf.fsSm, height: 1.5);
     return [
-      _StatRow('Damage', w.base['dmg']!, max((w) => w.base['dmg']!), c),
-      _StatRow('Rate', rate(w), max(rate), c, '${(rate(w) * 10).round() / 10}/s'),
-      if (amount > 0) _StatRow('Count', amount, max((w) => w.base['amount']!), c),
+      StatBar('Damage', w.base['dmg']!, max((w) => w.base['dmg']!), c, format: jsNum),
+      StatBar('Rate', rate(w), max(rate), c, text: '${(rate(w) * 10).round() / 10}/s', format: jsNum),
+      if (amount > 0) StatBar('Count', amount, max((w) => w.base['amount']!), c, format: jsNum),
       const SizedBox(height: Nf.s4),
       const NfLabel('How it works'),
       const SizedBox(height: Nf.s2),
       _prose(w.desc),
       for (final e in w.evos) ...[
         const SizedBox(height: Nf.s3),
-        _callout('Evolution · ${e.name}', book.accent, [
+        _callout('Evolution · ${e.name}', _accent, [
           Text(e.desc, style: line),
           const SizedBox(height: Nf.s1),
           Text.rich(
@@ -707,7 +713,7 @@ class _CodexScreenState extends State<CodexScreen> {
       if (users.isNotEmpty) ...[
         const SizedBox(height: Nf.s4),
         const NfLabel('Starting weapon of'),
-        for (final h in users) _link(_key(_Kind.hero, h), characterDefs[h]!.title),
+        for (final h in users) _link(_key(CodexKind.hero, h), characterDefs[h]!.title),
       ],
     ];
   }
@@ -720,283 +726,131 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: Nf.s2, vertical: 2),
-        decoration: BoxDecoration(
-          color: Nf.mix(c, 0.12),
-          border: Border.all(color: Nf.mix(c, 0.35)),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(text.toUpperCase(), style: Nf.ui(size: 10, weight: FontWeight.w700, spacing: 1, color: const Color(0xffdcd5c1))),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: Nf.s2, vertical: 1),
+    decoration: ShapeDecoration(color: Color.lerp(_ink, c, 0.26), shape: Nf.chamfer(Nf.rSm, color: _ink, width: 1.5)),
+    child: Text(text, style: Nf.display(size: 15, weight: FontWeight.w500, color: const Color(0xfff0e6d2))),
+  );
 }
 
-class _StatRow extends StatelessWidget {
-  final String label;
-  final double v, max;
-  final Color c;
-  final String? text; // shown instead of the raw value
-  const _StatRow(this.label, this.v, this.max, this.c, [this.text]);
-
-  @override
-  Widget build(BuildContext context) {
-    final w = max > 0 ? math.max(4, (v / max * 100).round()) / 100 : 0.0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(children: [
-        SizedBox(width: 64, child: NfLabel(label)),
-        Expanded(
-          child: Container(
-            height: 6,
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(color: Nf.well, borderRadius: BorderRadius.circular(3)),
-            child: FractionallySizedBox(
-              widthFactor: w,
-              child: Container(decoration: BoxDecoration(gradient: LinearGradient(colors: [Nf.mix(c, 0.5), c]), borderRadius: BorderRadius.circular(3))),
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 56,
-          child: Text(text ?? jsNum(v),
-              textAlign: TextAlign.right,
-              style: Nf.ui(size: Nf.fsSm, weight: FontWeight.w700).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-        ),
-      ]),
-    );
-  }
-}
-
-class _Tab extends StatefulWidget {
-  final _Book book;
-  final _Chapter chapter;
-  final bool active;
-  /// Short landscape screens: no entry count and less padding, so all tabs fit one row.
-  final bool dense;
-  final VoidCallback onTap;
-  const _Tab({required this.book, required this.chapter, required this.active, required this.onTap, this.dense = false});
-
-  @override
-  State<_Tab> createState() => _TabState();
-}
-
-class _TabState extends State<_Tab> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = widget.active;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
-          height: widget.dense ? 30 : 36,
-          padding: EdgeInsets.symmetric(horizontal: widget.dense ? Nf.s3 : Nf.s4),
-          decoration: BoxDecoration(
-            color: a ? widget.book.paper : const Color.fromRGBO(255, 255, 255, 0.025),
-            border: Border(
-              top: BorderSide(color: a ? widget.book.edge : Nf.line),
-              left: BorderSide(color: a ? widget.book.edge : Nf.line),
-              right: BorderSide(color: a ? widget.book.edge : Nf.line),
-            ),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(Nf.rMd)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            NfLabel(widget.chapter.title, color: a ? widget.book.accent : (_hover ? Nf.text : Nf.muted)),
-            if (!widget.dense) ...[
-              const SizedBox(width: Nf.s2),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: a ? widget.book.accent.withValues(alpha: 0.16) : Nf.well,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text('${widget.chapter.ids.length}', style: Nf.ui(size: Nf.fsXs, weight: FontWeight.w700, color: a ? widget.book.accent : Nf.muted)),
-              ),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _Entry extends StatefulWidget {
+/// A pointed chapel window with the entry standing on its sill, in front of a
+/// moon of the entry's own colour.
+class _Window extends StatelessWidget {
   final String id;
-  final bool active;
-  final Widget portrait;
-  final VoidCallback onTap;
-  const _Entry({required this.id, required this.active, required this.portrait, required this.onTap});
+  final Size size;
+  final Color color;
+  final bool winter;
+  const _Window(this.id, {required this.size, required this.color, required this.winter});
 
-  @override
-  State<_Entry> createState() => _EntryState();
-}
-
-class _EntryState extends State<_Entry> {
-  bool _hover = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.active) WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
-  }
-
-  @override
-  void didUpdateWidget(_Entry old) {
-    super.didUpdateWidget(old);
-    if (widget.active && !old.active) WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
-  }
-
-  void _reveal() {
-    if (mounted) Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-    if (mounted) Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
-  }
+  /// The sill's height from the bottom, as a share of the window.
+  static const _sill = 0.13;
 
   @override
   Widget build(BuildContext context) {
-    final c = _colorOf(widget.id);
-    final a = widget.active;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.symmetric(horizontal: Nf.s2, vertical: Nf.s1),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Nf.rSm),
-            color: !a && _hover ? const Color.fromRGBO(255, 255, 255, 0.045) : null,
-            gradient: a ? LinearGradient(colors: [Nf.mix(c, 0.22), c.withValues(alpha: 0)]) : null,
-            border: a ? Border(left: BorderSide(color: c, width: 2)) : null,
+    final weapon = _kindOf(id) == CodexKind.weapon;
+    final w = size.width * (weapon ? 0.5 : 0.76), h = size.height * (weapon ? 0.3 : 0.54);
+    return SizedBox.fromSize(
+      size: size,
+      child: CustomPaint(
+        painter: _WindowPainter(color, winter),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            // weapons hang in front of the moon, everyone else stands
+            padding: EdgeInsets.only(bottom: size.height * (weapon ? 0.36 : _sill - 0.02)),
+            child: CodexFigure(_kindOf(id), _idOf(id), size: Size(w, h), winter: winter),
           ),
-          child: Row(children: [
-            widget.portrait,
-            const SizedBox(width: Nf.s2),
-            SizedBox(width: 22, child: Text(_pad2(_order.indexOf(widget.id) + 1), style: Nf.ui(size: Nf.fsXs, color: Nf.faint))),
-            const SizedBox(width: Nf.s2),
-            Expanded(
-              child: Text(
-                _nameOf(widget.id),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Nf.display(
-                  size: Nf.fsMd,
-                  weight: a ? FontWeight.w700 : FontWeight.w400,
-                  color: a ? Color.lerp(c, Colors.white, 0.45)! : const Color(0xffdcd5c1),
-                ),
-              ),
-            ),
-          ]),
         ),
       ),
     );
   }
 }
 
-class _TurnButton extends StatelessWidget {
-  final String label;
-  final VoidCallback? onTap;
-  final _Book book;
-  const _TurnButton(this.book, this.label, this.onTap);
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 32,
-            alignment: Alignment.center,
-            child: Text(label, style: Nf.ui(size: 24, color: onTap != null ? book.accent : Nf.faint)),
-          ),
-        ),
-      );
-}
-
-/// Snow-covered pines flanking the title. Painted once with the cover.
-class _WinterGrove extends CustomPainter {
-  final bool mirror;
-  const _WinterGrove({this.mirror = false});
+class _WindowPainter extends CustomPainter {
+  final Color color;
+  final bool winter;
+  const _WindowPainter(this.color, this.winter);
 
   @override
   void paint(Canvas c, Size s) {
-    if (s.width < 48) return;
-    c.save();
-    if (mirror) {
-      c.translate(s.width, 0);
-      c.scale(-1, 1);
-    }
-    final paint = Paint()..color = const Color(0x99d2f3ff);
-    for (var i = 0; i < s.width / 9; i++) {
-      c.drawCircle(Offset(4 + i * 41 % (s.width - 8), 4 + i * 17 % 36), i.isEven ? 1 : 0.6, paint);
-    }
-    for (final (x, h) in [(0.23, 24.0), (0.66, 29.0), (0.41, 42.0)]) {
-      final center = s.width * x;
-      for (var tier = 2; tier >= 0; tier--) {
-        final y = s.height - h + h * tier * 0.25;
-        final r = h * (0.17 + tier * 0.055);
-        void branch(double scale, Color color) {
-          c.drawPath(Path()
-            ..moveTo(center, y)
-            ..lineTo(center - r * scale, y + h * 0.46 * scale)
-            ..quadraticBezierTo(center, y + h * 0.36 * scale, center + r * scale, y + h * 0.46 * scale)
-            ..close(), paint..color = color);
-        }
-        branch(1, const Color(0xff102c40));
-        branch(0.75, const Color(0xff96cfe2));
+    final cx = s.width / 2, k = s.width / 280;
+    final hw = s.width * 0.38, sill = s.height * (1 - _Window._sill), spring = s.height * 0.36, apex = s.height * 0.05;
+    Path arch(double grow, double base) => Path()
+      ..moveTo(cx - hw - grow, base)
+      ..lineTo(cx - hw - grow, spring)
+      ..quadraticBezierTo(cx - (hw + grow) * 0.94, (spring + apex) / 2 - hw * 0.18 - grow * 0.4, cx, apex - grow * 1.3)
+      ..quadraticBezierTo(cx + (hw + grow) * 0.94, (spring + apex) / 2 - hw * 0.18 - grow * 0.4, cx + hw + grow, spring)
+      ..lineTo(cx + hw + grow, base)
+      ..close();
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.max(2.5, 5 * k)
+      ..color = _ink;
+    final stone = winter ? const Color(0xff5d7598) : const Color(0xff575070);
+    final frame = arch(s.height * 0.036, sill + 2);
+    c.drawPath(frame, Paint()..color = stone);
+    c.drawPath(frame, ink);
+    // joints between the dressed stones
+    final joint = Paint()
+      ..strokeWidth = math.max(1.2, 2 * k)
+      ..color = _ink.withValues(alpha: 0.7);
+    for (final side in [-1.0, 1.0]) {
+      for (var y = spring + 6; y < sill; y += (sill - spring) / 5) {
+        c.drawLine(Offset(cx + side * hw, y), Offset(cx + side * (hw + s.height * 0.036), y + 1), joint);
       }
     }
-    c.restore();
-  }
-
-  @override
-  bool shouldRepaint(_WinterGrove old) => mirror != old.mirror;
-}
-
-/// Corner flourishes on the tome cover.
-class _Corners extends CustomPainter {
-  final _Book book;
-  const _Corners(this.book);
-
-  @override
-  void paint(Canvas c, Size s) {
-    final line = Paint()
-      ..color = book.accent.withValues(alpha: 0.5)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final dot = Paint()..color = book.accent.withValues(alpha: 0.6);
-    const m = -16.0, l = 22.0;
-    for (final (x, y, sx, sy) in [(m, m, 1.0, 1.0), (s.width - m, m, -1.0, 1.0), (m, s.height - m, 1.0, -1.0), (s.width - m, s.height - m, -1.0, -1.0)]) {
-      c.drawPath(
-          Path()
-            ..moveTo(x, y + sy * l)
-            ..lineTo(x, y)
-            ..lineTo(x + sx * l, y),
-          line);
-      final dx = x + sx * 6, dy = y + sy * 6;
-      c.drawPath(
-          Path()
-            ..moveTo(dx, dy - 3)
-            ..lineTo(dx + 3, dy)
-            ..lineTo(dx, dy + 3)
-            ..lineTo(dx - 3, dy)
-            ..close(),
-          dot);
+    final open = arch(0, sill);
+    c.save();
+    c.clipPath(open);
+    final sky = Rect.fromLTRB(cx - hw, apex, cx + hw, sill);
+    c.drawRect(
+      sky,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: winter ? const [Color(0xff1f3a58), Color(0xff7fa6c6)] : const [Color(0xff211f3d), Color(0xff645b86)],
+        ).createShader(sky),
+    );
+    final moon = Offset(cx, s.height * 0.46);
+    for (final (r, a) in [(1.02, 0.16), (0.8, 0.22), (0.58, 0.34)]) {
+      c.drawCircle(moon, hw * r, Paint()..color = color.withValues(alpha: a));
     }
+    // bare trees at both sides, leaning away from the light
+    final wood = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..color = winter ? const Color(0xff1c3350) : const Color(0xff1b1830);
+    void limb(double x, double y, double len, double a, double w, int depth) {
+      final ex = x + math.cos(a) * len, ey = y + math.sin(a) * len;
+      c.drawLine(Offset(x, y), Offset(ex, ey), wood..strokeWidth = w);
+      if (depth == 0) return;
+      limb(ex, ey, len * 0.7, a - 0.42, w * 0.6, depth - 1);
+      limb(ex, ey, len * 0.6, a + 0.5, w * 0.6, depth - 1);
+    }
+
+    for (final (x, len, a) in [(-0.86, 0.17, -1.75), (0.9, 0.2, -1.35), (-0.56, 0.1, -1.5), (0.6, 0.09, -1.65)]) {
+      limb(cx + hw * x, sill + 4, s.height * len, a, 7 * k, 4);
+    }
+    c.restore();
+    c.drawPath(open, ink);
+    // the sill, lit along its upper edge
+    final slab = Rect.fromLTRB(cx - hw - 24 * k, sill, cx + hw + 24 * k, sill + s.height * 0.075);
+    c.drawRect(slab, Paint()..color = stone);
+    c.drawRect(Rect.fromLTWH(slab.left, slab.top, slab.width, slab.height * 0.34), Paint()..color = winter ? const Color(0xffdcebf8) : const Color(0xff7a7096));
+    c.drawRect(slab, ink);
   }
 
   @override
-  bool shouldRepaint(_Corners old) => old.book != book;
+  bool shouldRepaint(_WindowPainter old) => old.color != color || old.winter != winter;
 }
 
-/// Pixels of a rendered portrait, for tests.
+/// Pixels of a rendered enemy figure, for tests.
+@visibleForTesting
 Future<Uint8List?> codexPortraitBytes(String id, {bool winter = false}) async {
-  final m = await (winter ? _Book.winter : _Book.classic).portraits;
-  final b = await m[id]?.toByteData(format: ui.ImageByteFormat.png);
+  final sheet = offscreen(160, 160, (g) => drawCodexFigure(g.canvas, CodexKind.enemy, id, const Size.square(160), winter: winter));
+  final b = await sheet.image.toByteData(format: ui.ImageByteFormat.png);
+  sheet.dispose();
   return b?.buffer.asUint8List();
 }

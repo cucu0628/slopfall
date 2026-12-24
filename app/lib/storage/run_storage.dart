@@ -29,9 +29,12 @@ class RunStorage {
     }
   }
 
-  bool saveRun(GameState s) {
+  bool saveRun(GameState s, {void Function(int microseconds)? onTiming}) {
     try {
-      return _kv.set(_saveKey, jsonEncode(snapshot(s, DateTime.now().millisecondsSinceEpoch)));
+      final sw = onTiming == null ? null : (Stopwatch()..start());
+      final ok = _kv.set(_saveKey, jsonEncode(leanSnapshot(s, DateTime.now().millisecondsSinceEpoch)));
+      if (sw != null) onTiming!(sw.elapsedMicroseconds);
+      return ok;
     } catch (_) {
       return false;
     }
@@ -82,6 +85,42 @@ class RunStorage {
     }
   }
 }
+
+/// Produces the exact same JSON layout as [snapshot] without first serialising
+/// hundreds of transient enemies, projectiles and XP gems only to discard them.
+Map<String, Object?> leanSnapshot(GameState s, int savedAt) => {
+      'v': saveVersion,
+      'savedAt': savedAt,
+      'state': {
+        'cfg': s.cfg.toJson(),
+        'mapSeed': s.mapSeed,
+        'rng': s.rng,
+        'tick': s.tick,
+        'time': s.time,
+        'nextId': s.nextId,
+        'players': [for (final x in s.players) x.toJson()],
+        'enemies': [
+          for (final e in s.enemies)
+            if (e.boss && !e.dead) e.toJson(),
+        ],
+        'projectiles': const <Object?>[],
+        'eprojectiles': const <Object?>[],
+        'zones': const <Object?>[],
+        'hazards': const <Object?>[],
+        'turrets': const <Object?>[],
+        'minions': const <Object?>[],
+        'pickups': [
+          for (final p in s.pickups)
+            if ((p.kind == 'chest' || p.kind == 'relic') && !p.dead) p.toJson(),
+        ],
+        'corpses': const <Object?>[],
+        'wave': s.wave.toJson(),
+        'secret': s.secret.toJson(),
+        'events': const <Object?>[],
+        'kills': s.kills,
+        'gameOver': s.gameOver,
+      },
+    };
 
 /// File name for an exported save, e.g. "nightfall-mage-wave7.json".
 String exportName(GameState s) => 'nightfall-${s.players[0].charId}-wave${s.wave.n}.json';

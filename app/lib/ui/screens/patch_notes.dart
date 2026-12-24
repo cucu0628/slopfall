@@ -17,19 +17,23 @@ class PatchNotesScreen extends StatelessWidget {
     final narrow = MediaQuery.sizeOf(context).width < 560;
     final inset = narrow ? Nf.s4 : Nf.s6;
     return ColoredBox(
-      color: Nf.mix(Nf.bg, 0.78),
+      color: Nf.scrim,
       child: SafeArea(
         minimum: EdgeInsets.all(compact || narrow ? Nf.s2 : Nf.s5),
         child: Center(
           child: Container(
             constraints: const BoxConstraints(maxWidth: 760, maxHeight: 840),
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: Nf.surfaceBottom, borderRadius: BorderRadius.circular(Nf.rLg), border: Border.all(color: Nf.lineStrong)),
+            decoration: ShapeDecoration(
+              gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Nf.surfaceTop, Nf.surfaceBottom]),
+              shape: Nf.chamfer(Nf.rLg, color: Nf.lineStrong),
+              shadows: Nf.lite ? null : Nf.shadow2,
+            ),
             child: Column(children: [
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: inset, vertical: compact ? Nf.s2 : Nf.s4),
                 child: Row(children: [
-                  Expanded(child: Text('Patch Notes', style: Nf.ui(size: Nf.fsLg, weight: FontWeight.w800))),
+                  Expanded(child: Text('Patch notes', style: Nf.display(size: Nf.fsXl))),
                   NfButton('Back', size: BtnSize.sm, onPressed: onBack, autofocus: true),
                 ]),
               ),
@@ -46,19 +50,28 @@ class PatchNotesScreen extends StatelessWidget {
                         ),
                       for (final patch in patches) ...[
                         Container(
-                          decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xff183458), Color(0xff285e82)])),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: patch.id == 'winter' ? const [Color(0xff183458), Color(0xff285e82)] : const [Color(0xff3a1a0e), Color(0xff1a100d)],
+                            ),
+                            border: const Border.symmetric(horizontal: BorderSide(color: Nf.line)),
+                          ),
                           child: CustomPaint(
                             painter: patch.id == 'winter' ? const _Snowfall() : null,
                             child: Padding(
                               padding: EdgeInsets.symmetric(horizontal: inset, vertical: Nf.s2),
                               child: Row(children: [
-                                Expanded(child: Text(patch.title, style: Nf.display(size: narrow ? 28 : 38, color: Colors.white))),
+                                Expanded(
+                                  child: Text(patch.title,
+                                      style: Nf.display(size: narrow ? 30 : 42, color: const Color(0xfff7eedf))
+                                          .copyWith(shadows: const [Shadow(color: Color.fromRGBO(0, 0, 0, 0.7), offset: Offset(0, 2), blurRadius: 4)])),
+                                ),
                                 if (patch.id == 'winter')
                                   HeroPortrait('snowman', size: compact || narrow ? 68 : 100)
                                 else
                                   Padding(
                                     padding: const EdgeInsets.symmetric(vertical: Nf.s4, horizontal: Nf.s2),
-                                    child: Text(patch.date, style: Nf.ui(size: Nf.fsSm)),
+                                    child: Text(patch.date, style: Nf.ui(size: Nf.fsSm, color: Nf.muted)),
                                   ),
                               ]),
                             ),
@@ -68,12 +81,12 @@ class PatchNotesScreen extends StatelessWidget {
                           Padding(
                             padding: EdgeInsets.fromLTRB(inset, Nf.s5, inset, 0),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(heading, style: Nf.ui(size: Nf.fsLg, weight: FontWeight.w800, color: Nf.gold)),
+                              Text(heading, style: Nf.display(size: 23, color: const Color(0xffeda66a))),
                               for (final (name, body) in notes)
                                 Padding(
                                   padding: const EdgeInsets.only(top: Nf.s2),
                                   child: Text.rich(TextSpan(style: Nf.ui(height: 1.45), children: [
-                                    if (name.isNotEmpty) TextSpan(text: '$name  ', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xff91dfff))),
+                                    if (name.isNotEmpty) TextSpan(text: '$name  ', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xfff3cfa3))),
                                     TextSpan(text: body),
                                   ])),
                                 ),

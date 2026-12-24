@@ -62,3 +62,12 @@ Future<void> leaveGame() async {
 
 /// Phones and tablets get the on-screen controls from the start.
 bool get isTouchPlatform => Platform.isAndroid || Platform.isIOS;
+
+/// Only browsers can: there the page decides how many pixels it draws.
+bool setRenderScale(double scale) => false;
+
+/// Native frame pacing is handled by GameView's frame scheduler.
+bool setFpsCap(int hz) => false;
+
+/// Only web probes software WebGL up front.
+bool get isSoftwareGpu => false;

@@ -1,11 +1,44 @@
 // Turrets and raised minions.
 
 import 'dart:math' as math;
+import 'dart:ui' show FilterQuality;
 
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 import '../canvas2d.dart';
+import '../sprites.dart';
 import 'shared.dart';
+
+/// Pre-rendered raised minions so a Necro crowd renders in one drawRawAtlas call.
+class MinionBatch {
+  static const int _frames = 4;
+  static const double _side = 28, _res = 2;
+  SpriteBatch? _batch;
+
+  SpriteBatch _build() => SpriteBatch(
+        offscreen((_frames * _side * _res).ceil(), (_side * _res).ceil(), (g) {
+          g.scale(_res, _res);
+          for (var f = 0; f < _frames; f++) {
+            drawMinion(g, Minion(id: 0, owner: '', x: 0, y: 0, life: 2, dmg: 0, cd: 0), (f + 0.5) * _side, _side / 2, f * tau / (_frames * 10));
+          }
+        }),
+        tinted: true,
+      );
+
+  void add(Minion m, double x, double y, double t) {
+    final b = _batch ??= _build();
+    final f = ((t * 10 + m.id) / tau * _frames).floor() % _frames;
+    final a = (math.min(1.0, m.life) * 255).round().clamp(0, 255);
+    b.add(f * _side * _res, 0, _side * _res, _side * _res, x, y, 1 / _res, color: (a << 24) | 0xffffff);
+  }
+
+  void flush(Ctx2D ctx) => _batch?.flush(ctx.canvas, quality: FilterQuality.low);
+
+  void clear() {
+    _batch?.dispose();
+    _batch = null;
+  }
+}
 
 void drawTurret(Ctx2D ctx, Turret tu, double t, String evo, bool boosted) {
   final accent = switch (evo) {

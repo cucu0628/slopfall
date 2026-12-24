@@ -38,7 +38,8 @@ class Banner {
   final String text, sub, color;
   double life;
   final double max;
-  Banner(this.text, this.sub, this.color, this.life, this.max);
+  final bool bossIntro;
+  Banner(this.text, this.sub, this.color, this.life, this.max, {this.bossIntro = false});
 }
 
 const int _maxParticles = 1500;
@@ -49,18 +50,24 @@ class Effects {
   final List<FloatText> texts = [];
   final List<Ring> rings = [];
   final List<Ghost> ghosts = [];
-  final List<Banner> banners = [];
+  final List<Banner> _banners = [];
+  Banner? get activeBanner => _banners.firstOrNull;
   final List<Banner> toasts = [];
   bool reducedEffects = false;
+  int maxParticles = _maxParticles;
+  double particleScale = 1.0;
+  int maxTexts = _maxTexts;
   double shake = 0;
   double hurtFlash = 0;
   double time = 0;
 
   void burst(double x, double y, String color, num n, [double speed = 160, double size = 3, double life = 0.5]) {
-    final limit = reducedEffects ? 400 : _maxParticles;
-    final count = math.min(limit, (reducedEffects ? n * 0.4 : n).ceil());
+    final limit = reducedEffects ? math.min(maxParticles, 400) : maxParticles;
+    if (limit <= 0) return;
+    final scale = reducedEffects ? math.min(particleScale, 0.4) : particleScale;
+    final count = math.min(limit, (n * scale).ceil());
     final excess = particles.length + count - limit;
-    if (excess > 0) particles.removeRange(0, excess);
+    if (excess > 0) particles.removeRange(0, math.min(excess, particles.length));
     for (var i = 0; i < count; i++) {
       final a = _r() * math.pi * 2;
       final v = speed * (0.3 + _r() * 0.9);
@@ -70,7 +77,14 @@ class Effects {
   }
 
   void text(double x, double y, String text, String color, [double size = 14, double life = 0.7]) {
-    if (texts.length >= _maxTexts) texts.removeAt(0);
+    final cap = maxTexts;
+    if (cap <= 0) return;
+    if (texts.length >= cap) {
+      // Drop the oldest non-priority entry without shifting on every overflow
+      // when already flooded, or trim excess in one range op.
+      final excess = texts.length - cap + 1;
+      texts.removeRange(0, excess);
+    }
     texts.add(FloatText(x + (_r() - 0.5) * 16, y, text, color, life, life, size));
   }
 
@@ -81,7 +95,12 @@ class Effects {
   void ghost(double x, double y, double r, String color) => ghosts.add(Ghost(x, y, r, color, 0.3, 0.3));
 
   void banner(String text, [String sub = '', String color = '#ffffff', double life = 2.6]) =>
-      banners.add(Banner(text, sub, color, life, life));
+      _banners.add(Banner(text, sub, color, life, life));
+
+  void announceBosses(List<String> names, int wave) {
+    final label = names.length > 1 ? 'bosses' : 'boss';
+    _banners.add(Banner(names.join(' & '), 'Wave $wave $label', '#ff4a52', 3, 3, bossIntro: true));
+  }
 
   void toast(String text, [String sub = '', String color = '#ffd166', double life = 3.5]) {
     toasts.add(Banner(text, sub, color, life, life));
@@ -113,7 +132,14 @@ class Effects {
     });
     rings.removeWhere((r) => (r.life -= dt) <= 0);
     ghosts.removeWhere((g) => (g.life -= dt) <= 0);
-    banners.removeWhere((b) => (b.life -= dt) <= 0);
+    // A boss defeat and the next wave can land in the same frame.
+    // Only the visible banner ages. Fade it early if another is waiting.
+    final active = activeBanner;
+    if (active != null) {
+      active.life -= dt;
+      if (_banners.length > 1 && active.max - active.life >= 1) active.life = math.min(active.life, 0.6);
+      if (active.life <= 0) _banners.removeAt(0);
+    }
     toasts.removeWhere((b) => (b.life -= dt) <= 0);
   }
 }

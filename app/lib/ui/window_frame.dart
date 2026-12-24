@@ -1,6 +1,6 @@
 // The game's own window title bar on Linux and Windows, replacing the GTK
 // header bar / Windows caption: the bat icon and the name in the display
-// serif on the left, hairline window buttons on the right. Drag to move,
+// blackletter on the left, hairline window buttons on the right. Drag to move,
 // double-click to maximize; it disappears in fullscreen.
 
 import 'dart:io';
@@ -106,8 +106,8 @@ class _TitleBar extends StatelessWidget {
     return Container(
       height: titleBarHeight,
       decoration: const BoxDecoration(
-        color: Color(0xff0e1020),
-        border: Border(bottom: BorderSide(color: Nf.lineFaint)),
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xff1a1416), Color(0xff0f0b0d)]),
+        border: Border(bottom: BorderSide(color: Nf.line)),
       ),
       child: Row(
         children: [
@@ -121,7 +121,7 @@ class _TitleBar extends StatelessWidget {
                     child: Image.asset('assets/icon/app_icon.png', width: 18, height: 18, filterQuality: FilterQuality.medium),
                   ),
                   const SizedBox(width: Nf.s2),
-                  Text('Nightfall Survivors', style: Nf.display(size: 13, color: ink, spacing: 0.4)),
+                  Text('Nightfall Survivors', style: Nf.display(size: 16, weight: FontWeight.w500, color: ink, spacing: 0.3)),
                   const Spacer(),
                 ],
               ),

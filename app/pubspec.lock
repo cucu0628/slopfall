@@ -336,6 +336,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.19.6"
+  nightfall_relay:
+    dependency: "direct main"
+    description:
+      path: "../packages/nightfall_relay"
+      relative: true
+    source: path
+    version: "0.1.0"
   nightfall_sim:
     dependency: "direct main"
     description:

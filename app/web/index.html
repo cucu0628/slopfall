@@ -30,19 +30,177 @@
     }
     #loading small { font-size: 14px; font-weight: 600; letter-spacing: 0.3em; color: #9aa3c4; text-shadow: none; }
     #loading i { width: 140px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, #4fa3ff, transparent) 0 0 / 50% 100% no-repeat, rgba(130,150,255,0.15); animation: bar 1.1s linear infinite; }
+    #slow, #gl-lost {
+      position: fixed; z-index: 10; left: 50%; top: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(640px, calc(100% - 24px));
+      display: flex; gap: 16px; align-items: center; padding: 12px 16px; background: #17131c; border: 1px solid #94705a; color: #ece2d0;
+      font: 15px/1.4 system-ui, sans-serif;
+    }
+    #slow button, #gl-lost button { flex: none; padding: 8px 14px; background: #7a2c10; border: 1px solid #ff9752; color: #ece2d0; font: inherit; font-weight: 600; cursor: pointer; }
     @keyframes bar { from { background-position: -70px 0, 0 0; } to { background-position: 140px 0, 0 0; } }
   </style>
 </head>
 <body>
   <script>
+    // Resolution. Flutter draws devicePixelRatio pixels per CSS pixel. At most
+    // 2 are worth their price (phones report up to 4), and the game asks for
+    // less when the graphics card cannot keep up (see Resolution in renderer.dart).
+    (function () {
+      var own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio') || Object.getOwnPropertyDescriptor(Window.prototype, 'devicePixelRatio');
+      if (!own || !own.get) return;
+      var scale = 1;
+      window.nightfallSoftwareGpu = false;
+      Object.defineProperty(window, 'devicePixelRatio', {
+        get: function () { return Math.min(own.get.call(window) || 1, 2) * scale; },
+        configurable: true,
+      });
+      window.nightfallScale = function (s) {
+        if (window.nightfallSoftwareGpu) s = Math.min(s, 0.55);
+        if (Math.abs(s - scale) < 0.005) return;
+        scale = s;
+        (window.visualViewport || window).dispatchEvent(new Event('resize')); // what Flutter listens to
+      };
+    })();
+
+    // Even pace. A 144 Hz screen asks for a frame every 7 ms. Where that is too
+    // much, some frames stay on the screen twice as long as others, which looks
+    // like stutter. Then every second (or third, fourth) refresh is used instead:
+    // fewer frames, at least 60 a second, but evenly spaced. After a while the
+    // full rate gets another chance, if the frames leave time for it.
+    (function () {
+      var raf = window.requestAnimationFrame.bind(window);
+      var waiting = new Map(), id = 0, asked = false;
+      var every = 1, seen = [], before = 0, drawn = 0;
+      var period = 0; // of the screen: the shortest one seen
+      var slower = 0, bad = 0, good = 0, pause = 20000, retry = 0;
+      var busy = false, free = 0, idle = false; // no frame was wanted for a while: nothing missed
+      var manualCap = 0; // 0 = auto, 30 or 60 = forced FPS cap from Settings / Potato
+      window.nightfallPace = { hz: 0, every: 1 };
+      window.nightfallFpsCap = function (hz) {
+        if ((hz || 0) === manualCap) return;
+        manualCap = hz || 0;
+        every = manualCap ? most() : 1;
+        bad = 0;
+      };
+      function most() { return period ? Math.max(1, Math.floor(1000 / (manualCap || 60) / period + 0.05)) : 1; }
+      function measure(t) {
+        var d = t - before;
+        before = t;
+        if (idle || d <= 0 || d > 100) return;
+        if (seen.push(d) < 60) return;
+        // refreshes that were missed show up as multiples of the short ones
+        var low = seen.slice().sort(function (a, b) { return a - b; })[12], sum = 0, n = 0;
+        seen.forEach(function (x) { if (x < low * 1.5) { sum += x; n++; } });
+        // A slow machine may never make two refreshes in a row: then the short
+        // ones are multiples too, so the shortest ever seen counts. Only when
+        // none is that short for a while is it a slower screen by now.
+        slower = sum / n > period * 1.3 ? slower + 1 : 0;
+        if (!period || sum / n < period || slower > 5) period = sum / n;
+        var late = seen.filter(function (x) { return x > period * 1.5; }).length;
+        seen = [];
+        window.nightfallPace = { hz: Math.round(1000 / period), every: every };
+        if (manualCap > 0 || most() === 1) {
+          every = most();
+          bad = 0;
+        } else if (every > 1) {
+          every = most();
+          // frames that run into the next refresh even now would miss it again
+          if (t > retry && late <= 12) every = 1, bad = good = 0;
+        } else if (late > 12) { // one in ten is missed even by a page that does nothing
+          good = 0;
+          if (++bad < 4) return; // the start of a run is no measure
+          every = most();
+          retry = t + pause;
+          pause = Math.min(pause * 2, 160000);
+        } else {
+          bad = 0;
+          if (++good > 40) pause = 20000;
+        }
+      }
+      // the period of the screen, while there is nothing else to do yet
+      (function probe(n) { raf(function (t) { measure(t); if (n) probe(n - 1); }); })(60);
+      function refresh(t) {
+        asked = false;
+        measure(t);
+        if (every > 1 && t - drawn < (every - 0.5) * period) {
+          free = performance.now();
+          return ask();
+        }
+        drawn = t;
+        var now = waiting;
+        waiting = new Map();
+        busy = true;
+        try { now.forEach(function (f) { f(t); }); } finally { busy = false; }
+        free = performance.now();
+      }
+      function ask() {
+        if (asked) return;
+        asked = true;
+        idle = !busy && performance.now() - free > 4; // asked for in a frame: they go on
+        raf(refresh);
+      }
+      window.requestAnimationFrame = function (f) {
+        waiting.set(++id, f);
+        ask();
+        return id;
+      };
+      window.cancelAnimationFrame = function (i) { waiting.delete(i); };
+    })();
+
+    // Without the graphics card the processor draws every pixel: far too slow.
+    // Browsers do that when hardware acceleration is off or the driver is blocked.
+    (function () {
+      function gl(strict) {
+        var c = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: strict });
+        if (!c) return null;
+        var info = c.getExtension('WEBGL_debug_renderer_info');
+        var name = String(c.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : c.RENDERER));
+        var lose = c.getExtension('WEBGL_lose_context');
+        if (lose) lose.loseContext();
+        return name;
+      }
+      var name = gl(true);
+      window.nightfallGpuInfo = name || gl(false) || 'no WebGL 2';
+      window.nightfallContextLostCount = 0;
+
+      // Catch GPU driver resets / VRAM exhaustion so the player doesn't sit on
+      // a silent black canvas while audio keeps playing. Calling preventDefault
+      // lets the browser attempt automatic WebGL context restoration.
+      document.addEventListener('webglcontextlost', function (e) {
+        e.preventDefault();
+        window.nightfallContextLostCount = (window.nightfallContextLostCount || 0) + 1;
+        console.warn('Nightfall: WebGL context lost (#' + window.nightfallContextLostCount + ')');
+        if (document.getElementById('gl-lost')) return;
+        var b = document.createElement('div');
+        b.id = 'gl-lost';
+        b.setAttribute('role', 'alert');
+        b.innerHTML = '<span>Graphics driver reset (WebGL context lost). Trying to recover… If the screen stays black, reload and switch Graphics to Low or Potato in Settings.</span><button type="button">Reload</button>';
+        b.querySelector('button').onclick = function () { location.reload(); };
+        document.body.appendChild(b);
+      }, true);
+      document.addEventListener('webglcontextrestored', function () {
+        var b = document.getElementById('gl-lost');
+        if (b) b.remove();
+        (window.visualViewport || window).dispatchEvent(new Event('resize'));
+      }, true);
+
+      if (name && !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) return;
+      window.nightfallSoftwareGpu = true;
+      console.warn('Nightfall: no hardware acceleration (' + (name || gl(false) || 'no WebGL 2') + ')');
+      if (window.nightfallScale) window.nightfallScale(0.55);
+      window.addEventListener('flutter-first-frame', function () {
+        var b = document.createElement('div');
+        b.id = 'slow';
+        b.setAttribute('role', 'alert');
+        b.innerHTML = '<span>Your browser is not using the graphics card, so the game will be slow. Turn on hardware acceleration in the browser\'s settings, then restart the browser.</span><button type="button">Close</button>';
+        b.querySelector('button').onclick = function () { b.remove(); };
+        document.body.appendChild(b);
+      });
+    })();
+
     // Phones and tablets: play like a native game.
     (function () {
       var touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
       if (!touch) return;
-      // Render at most 2 device pixels per CSS pixel. Phones report up to 3-4,
-      // which makes Flutter fill 2-4x more pixels per frame for little visible gain.
-      var dpr = window.devicePixelRatio || 1;
-      if (dpr > 2) Object.defineProperty(window, 'devicePixelRatio', { get: function () { return 2; }, configurable: true });
       // Fullscreen and landscape lock need a user gesture: the first tap (and
       // any tap after the player left fullscreen) asks again.
       function enter() {

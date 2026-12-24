@@ -136,11 +136,16 @@ class _TextKey {
 final _paragraphs = LinkedHashMap<_TextKey, ui.Paragraph>();
 const int _maxParagraphs = 700;
 
-/// Fonts for canvas text: [uiFont] stands in for `system-ui`, [serifFont] for
-/// `serif`; [iconFallback] supplies the weapon / perk symbols.
+/// Fonts: [textFont] (Grenze) stands in for `system-ui` in canvas text and is
+/// the UI's text face, [displayFont] (Grenze Gotisch) is asked for with the
+/// family `display` (or `serif`). [uiFont] (Noto Sans) and [iconFallback]
+/// supply the weapon / perk symbols and the arrows and stars that Grenze
+/// lacks.
+const String textFont = 'NightfallText';
+const String displayFont = 'NightfallDisplay';
 const String uiFont = 'NightfallSans';
-const String serifFont = 'NightfallSerif';
 const List<String> iconFallback = ['NightfallIconsB', 'NightfallIconsA', 'NightfallIconsC', 'NightfallIconsD'];
+const List<String> textFallback = [uiFont, ...iconFallback];
 
 ui.Paragraph _paragraph(_TextKey k) {
   final hit = _paragraphs.remove(k);
@@ -152,8 +157,8 @@ ui.Paragraph _paragraph(_TextKey k) {
   final style = ui.TextStyle(
     fontSize: k.size,
     fontWeight: weight,
-    fontFamily: k.family == 'serif' ? serifFont : uiFont,
-    fontFamilyFallback: iconFallback,
+    fontFamily: k.family == 'display' ? displayFont : textFont,
+    fontFamilyFallback: textFallback,
     foreground: k.stroke > 0
         ? (Paint()
           ..style = PaintingStyle.stroke
@@ -166,7 +171,7 @@ ui.Paragraph _paragraph(_TextKey k) {
     ..pushStyle(style)
     ..addText(k.text);
   final p = b.build()..layout(const ui.ParagraphConstraints(width: double.infinity));
-  if (_paragraphs.length >= _maxParagraphs) _paragraphs.remove(_paragraphs.keys.first);
+  if (_paragraphs.length >= _maxParagraphs) _paragraphs.remove(_paragraphs.keys.first)?.dispose();
   _paragraphs[k] = p;
   return p;
 }
@@ -328,7 +333,7 @@ class Ctx2D {
       } else if (p.endsWith('px')) {
         size = double.tryParse(p.substring(0, p.length - 2)) ?? size;
         final family = parts.sublist(i + 1).join(' ');
-        _s.fontFamily = family.contains('serif') && !family.contains('sans') ? 'serif' : '';
+        _s.fontFamily = family.contains('display') || (family.contains('serif') && !family.contains('sans')) ? 'display' : '';
         break;
       } else if (int.tryParse(p) case final w?) {
         weight = w;
@@ -575,7 +580,8 @@ class Ctx2D {
       final p = _p;
       if (p != null) canvas.drawPath(p, paint);
     } else {
-      canvas.drawPath(_dashed(_path, _s.dash, _s.dashOffset), _strokePaint());
+      final round = _shape == 1 && _shapeRect.width == _shapeRect.height;
+      canvas.drawPath(round ? _dashedCircle(_shapeRect, _shapeStart, _shapeSweep, _s.dash, _s.dashOffset) : _dashed(_path, _s.dash, _s.dashOffset), _strokePaint());
     }
   }
 
@@ -598,6 +604,22 @@ class Ctx2D {
       Paint()
         ..blendMode = BlendMode.clear
         ..color = const Color(0x00000000));
+
+  /// A dashed circle, without having a path measured and cut up: auras and the
+  /// like show one in every frame.
+  static Path _dashedCircle(Rect rect, double start, double sweep, List<double> dash, double offset) {
+    final out = Path(), r = rect.width / 2, length = sweep.abs() * r, turn = sweep < 0 ? -1 : 1;
+    final total = dash.fold(0.0, (a, b) => a + b) * (dash.length.isOdd ? 2 : 1);
+    if (total <= 0 || r <= 0) return out..addOval(rect);
+    var d = -(offset % total), i = 0;
+    while (d < length) {
+      final end = d + dash[i % dash.length], from = math.max(0.0, d), to = math.min(length, end);
+      if (i.isEven && to > from) out.addArc(rect, start + turn * from / r, turn * (to - from) / r);
+      d = end;
+      i++;
+    }
+    return out;
+  }
 
   static Path _dashed(Path src, List<double> dash, double offset) {
     final out = Path();
@@ -669,10 +691,9 @@ class Ctx2D {
   void strokeText(String text, num x, num y) {
     if (text.isEmpty) return;
     final p = _text(text, _s.strokeStyle, _s.lineWidth);
-    // stroked glyphs are wider by half the line width on each side: align on the fill
-    final fill = _text(text, _s.strokeStyle, 0);
-    final o = _textOrigin(fill, x.toDouble(), y.toDouble());
-    canvas.drawParagraph(p, o);
+    // Align directly on the stroked paragraph so we don't build and cache a
+    // third throwaway fill paragraph in the stroke colour.
+    canvas.drawParagraph(p, _textOrigin(p, x.toDouble(), y.toDouble()));
   }
 
   double measureText(String text) => _text(text, const Color(0xffffffff), 0).longestLine;

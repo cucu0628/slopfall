@@ -5,7 +5,8 @@ import 'dart:math' as math;
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 import '../canvas2d.dart';
-import 'bosses.dart';
+import '../bosses/index.dart';
+import '../heroes/shared.dart' show Pen, emberEyes, flat, ink, outline, paint, shape;
 import 'shared.dart';
 
 String enemyColor(Enemy e) => enemyDefs[e.type]?.color ?? '#ffffff';
@@ -34,12 +35,12 @@ void drawEnemy(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, doub
 }
 
 void drawEnemyStatus(Ctx2D ctx, Enemy e, double x, double y, double t) {
-  if (e.slowT > 0 && e.slowAmt >= _chillShown) drawChill(ctx, x, y, e.radius, e.slowAmt >= 0.8);
+  if (e.slowT > 0 && e.slowAmt >= chillShown) drawChill(ctx, x, y, e.radius, e.slowAmt >= 0.8);
   if (e.burnT > 0) drawFlames(ctx, x, y, e.radius, t);
 }
 
 /// Weaker slows (the holy aura) are not ice, so they get no frost overlay.
-const double _chillShown = 0.4;
+const double chillShown = 0.4;
 
 /// Frost on a chilled enemy (Frost Ring shards hit it harder); a solid ice
 /// shell when frozen by Absolute Zero.
@@ -87,6 +88,30 @@ void drawFlames(Ctx2D ctx, double x, double y, double r, double t) {
   }
 }
 
+/// Where a charger is about to run.
+void drawChargeLine(Ctx2D ctx, double x, double y, double tx, double ty, double r) {
+  ctx.strokeStyle = 'rgba(255,80,40,0.35)';
+  ctx.lineWidth = r * 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + tx * 260, y + ty * 260);
+  ctx.stroke();
+}
+
+void drawEliteRing(Ctx2D ctx, double x, double y, double r, double t) => drawEliteRings(ctx, [(x, y, r)], t);
+
+/// All of them in one go.
+void drawEliteRings(Ctx2D ctx, List<(double, double, double)> elites, double t) {
+  ctx.strokeStyle = withAlpha('#ffd166', 0.6 + math.sin(t * 6) * 0.3);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (final (x, y, r) in elites) {
+    ctx.moveTo(x + r + 5, y);
+    ctx.arc(x, y, r + 5, 0, tau);
+  }
+  ctx.stroke();
+}
+
 void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, double dy, {bool winter = false}) {
   final r = e.radius;
   final col = e.flash > 0.06 ? '#ffffff' : winter ? switch (e.type) {
@@ -97,21 +122,16 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
     'ghost' => '#bff9ff',
     'slime' || 'slimelet' => '#4ddae6',
     'zombie' => '#72c9b8',
-    _ => e.boss ? '#86caf8' : enemyColor(e),
+    _ => enemyColor(e),
   } : enemyColor(e);
-  if (e.boss) return drawBoss(ctx, e, x, y, t, dx, dy, col, winter: winter);
+  if (e.boss) return drawBoss(ctx, e, x, y, t, dx, dy, winter: winter);
 
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
   ctx.ellipse(x, y + r * 0.85, r * 0.85, r * 0.3, 0, 0, tau);
   ctx.fill();
 
-  if (e.elite) {
-    ctx.strokeStyle = withAlpha('#ffd166', 0.6 + math.sin(t * 6) * 0.3);
-    ctx.lineWidth = 3;
-    circle(ctx, x, y, r + 5);
-    ctx.stroke();
-  }
+  if (e.elite) drawEliteRing(ctx, x, y, r, t);
   ctx.fillStyle = col;
   switch (e.type) {
     case 'bat':
@@ -263,14 +283,7 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
       ctx.fillStyle = '#fff6bc';
       circle(ctx, cx + u * 0.18, y + v * 0.18, r * 0.12);
       ctx.fill();
-      if (e.state == 1) {
-        ctx.strokeStyle = 'rgba(255,80,40,0.35)';
-        ctx.lineWidth = r * 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + e.tx * 260, y + e.ty * 260);
-        ctx.stroke();
-      }
+      if (e.state == 1) drawChargeLine(ctx, x, y, e.tx, e.ty, r);
     case 'exploder':
       final fuse = e.state == 1;
       final pulse = 1 + math.sin(t * (fuse ? 40 : 8)) * (fuse ? 0.15 : 0.06);
@@ -327,6 +340,10 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
         ctx.lineTo(x - r * 0.1, y + r * 0.3);
         ctx.stroke();
       }
+    case 'phylactery':
+      _phylactery(Pen(ctx, r, e.flash > 0.06, 0.13), x, y, t + e.id);
+    case 'eyelet':
+      _eyelet(Pen(ctx, r, e.flash > 0.06, 0.13), x, y, t + e.id, dx, dy);
     case 'shaman':
       ctx.beginPath();
       for (var i = 0; i < 6; i++) {
@@ -356,4 +373,77 @@ void drawEnemyBody(Ctx2D ctx, Enemy e, double x, double y, double t, double dx, 
       circle(ctx, x, y, r);
       ctx.fill();
   }
+}
+
+/// A clay jar with a soul in it, chained to the Necro Lord.
+void _phylactery(Pen p, double x, double y, double t) {
+  final ctx = p.ctx, r = p.r;
+  ctx.save();
+  ctx.translate(x, y);
+  final k = 1 + math.sin(t * 9) * 0.12;
+  shape(p, [
+    const [-0.34, -0.7],
+    [-0.5, -1.2 * k, -0.06, -1.72 * k],
+    [0.52, -1.2 * k, 0.34, -0.7],
+  ]);
+  paint(p, '#7a3fd0', -r * 1.7, -r * 0.6);
+  shape(p, [
+    const [-0.16, -0.72],
+    [-0.22, -1.0 * k, 0.0, -1.26 * k],
+    [0.24, -1.0 * k, 0.16, -0.72],
+  ]);
+  flat(p, '#e2caff');
+  shape(p, const [
+    [-0.4, -0.56],
+    [-1.06, -0.3, -0.84, 0.36],
+    [-0.7, 0.86, -0.36, 1.0],
+    [0.36, 1.0],
+    [0.7, 0.86, 0.84, 0.36],
+    [1.06, -0.3, 0.4, -0.56],
+  ]);
+  paint(p, '#5b4a78', -r * 0.6, r);
+  ctx.beginPath();
+  ctx.roundRect(-r * 0.52, -r * 0.78, r * 1.04, r * 0.28, r * 0.08);
+  paint(p, '#b08d4c', -r * 0.78, -r * 0.5);
+  // the skull pressed into the clay
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.12, r * 0.42, r * 0.38, 0, 0, tau);
+  paint(p, '#ddd3b8', -r * 0.3, r * 0.6);
+  ctx.beginPath();
+  ctx.rect(-r * 0.2, r * 0.4, r * 0.4, r * 0.26);
+  paint(p, '#ddd3b8', r * 0.2, r * 0.7);
+  emberEyes(p, -0.17, 0.14, 0.34, '#c084ff', 0.09);
+  ink(p, const [[0.0, 0.44, 0.0, 0.52, 0.0, 0.62]], width: 0.07);
+  ctx.restore();
+}
+
+/// A small eye on wings of skin, one of the Void Eye's many.
+void _eyelet(Pen p, double x, double y, double t, double dx, double dy) {
+  final ctx = p.ctx, r = p.r;
+  final flap = math.sin(t * 13) * 0.3;
+  ctx.save();
+  ctx.translate(x, y + math.sin(t * 3) * 3);
+  for (final s in const [-1.0, 1.0]) {
+    shape(p, [
+      [s * 0.5, -0.2],
+      [s * 1.1, -1.0 - flap, s * 1.8, -0.7 - flap],
+      [s * 1.5, -0.3 - flap * 0.5],
+      [s * 1.52, 0.06 - flap * 0.3],
+      [s * 1.12, 0.02],
+      [s * 0.98, 0.34],
+      [s * 0.5, 0.3],
+    ]);
+    paint(p, '#7a2354', -r, r * 0.4);
+  }
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.86, r * 0.82, 0, 0, tau);
+  paint(p, '#f0e2dc', -r * 0.8, r * 0.8);
+  ctx.beginPath();
+  ctx.ellipse(dx * r * 0.3, dy * r * 0.28, r * 0.42, r * 0.42, 0, 0, tau);
+  paint(p, '#ff5a3c', -r * 0.4, r * 0.5);
+  ctx.beginPath();
+  ctx.ellipse(dx * r * 0.36, dy * r * 0.34, r * 0.12, r * 0.28, 0, 0, tau);
+  flat(p, outline);
+  ink(p, const [[-0.8, -0.3, 0.0, -0.92, 0.8, -0.3]], width: 0.16);
+  ctx.restore();
 }

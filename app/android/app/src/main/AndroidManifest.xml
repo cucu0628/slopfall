@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- co-op over the local network. From targetSdk 37 on this also takes the
+         ACCESS_LOCAL_NETWORK runtime permission. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="Nightfall Survivors"
         android:name="${applicationName}"

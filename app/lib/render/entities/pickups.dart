@@ -1,10 +1,13 @@
 // XP gems, heals, magnets, bombs, chests and Goldfang's coins and treasure.
 
 import 'dart:math' as math;
+import 'dart:ui' show FilterQuality;
 
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 import '../canvas2d.dart';
+import '../chest_art.dart';
+import '../sprites.dart';
 import 'shared.dart';
 
 String gemColor(double v) {
@@ -19,9 +22,34 @@ String pickupColor(Pickup p) => switch (p.kind) {
       'heal' => '#ff4d6d',
       'magnet' => '#5d9bff',
       'bomb' => '#ffb347',
-      'chest' => '#ffd166',
+      'chest' => chestTiers[p.tier].color,
       _ => '#ffc83d',
     };
+
+/// Experience lies around by the hundreds: drawn as sprites, in one go.
+class GemBatch {
+  static const _values = [1.0, 3.0, 10.0, 50.0];
+  static const double _side = 26, _res = 3;
+  SpriteBatch? _batch;
+
+  void add(Pickup p, double x, double y, double t) {
+    final b = _batch ??= SpriteBatch(offscreen((_side * _res * _values.length).ceil(), (_side * _res).ceil(), (g) {
+      g.scale(_res, _res);
+      for (final (i, v) in _values.indexed) {
+        drawPickup(g, Pickup(id: 0, x: 0, y: 0, kind: 'xp', value: v), (i + 0.5) * _side, _side / 2, 0);
+      }
+    }));
+    final i = p.value >= 50 ? 3 : (p.value >= 10 ? 2 : (p.value >= 3 ? 1 : 0));
+    b.add(i * _side * _res, 0, _side * _res, _side * _res, x, y + math.sin(t * 4 + p.id) * 2, 1 / _res);
+  }
+
+  void flush(Ctx2D ctx) => _batch?.flush(ctx.canvas, quality: FilterQuality.medium);
+
+  void clear() {
+    _batch?.dispose();
+    _batch = null;
+  }
+}
 
 void drawPickup(Ctx2D ctx, Pickup p, double x, double y, double t) {
   final bob = math.sin(t * 4 + p.id) * 2;
@@ -72,15 +100,13 @@ void drawPickup(Ctx2D ctx, Pickup p, double x, double y, double t) {
       circle(ctx, x + 6, yy - 11, 2 + rnd() * 2);
       ctx.fill();
     case 'chest':
-      final s = p.big ? 1.4 : 1.0;
-      ctx.fillStyle = '#8a5a2b';
-      ctx.fillRect(x - 14 * s, yy - 8 * s, 28 * s, 18 * s);
-      ctx.fillStyle = '#ffd166';
-      ctx.fillRect(x - 14 * s, yy - 12 * s, 28 * s, 7 * s);
-      ctx.fillRect(x - 3 * s, yy - 6 * s, 6 * s, 8 * s);
-      ctx.strokeStyle = '#ffeaa0';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x - 14 * s, yy - 12 * s, 28 * s, 22 * s);
+      // heavy: it stands on the ground while everything else bobs
+      final r = 11.5 + p.tier * 1.6;
+      ctx.fillStyle = 'rgba(8,5,12,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 12, r * 1.55, r * 0.34, 0, 0, tau);
+      ctx.fill();
+      drawChest(ctx, x, y + 12, r, p.tier, t: t);
     case 'coin':
       drawCoin(ctx, x, yy, 7, t + p.id);
     case 'relic':

@@ -31,7 +31,7 @@ Future<void> shot(WidgetTester tester, String name) async {
   });
 }
 
-Future<void> frames(WidgetTester tester, [int n = 30]) async {
+Future<void> frames(WidgetTester tester, [int n = 34]) async {
   for (var i = 0; i < n; i++) {
     await tester.pump(const Duration(milliseconds: 16));
   }
@@ -43,6 +43,8 @@ void main() {
     await tester.runAsync(warmUpIconGlyphs);
     SharedPreferences.setMockInitialValues({});
     final storage = await tester.runAsync(RunStorage.open);
+    // tests run as a phone (which defaults to simple animations): walk the full ones
+    Settings(storage!.store).simpleAnimations = false;
     final patches = (await tester.runAsync(loadPatches))!;
     // the desktop title bar talks to window_manager: answer like a normal window
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('window_manager'), (call) async {
@@ -57,12 +59,12 @@ void main() {
       await tester.binding.setSurfaceSize(size);
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
-      await tester.pumpWidget(RepaintBoundary(key: _key, child: NightfallApp(patches: patches, storage: storage!, settings: Settings(storage.store), audio: false, windowFrame: tag == 'wide')));
+      await tester.pumpWidget(RepaintBoundary(key: _key, child: NightfallApp(patches: patches, storage: storage, settings: Settings(storage.store), audio: false, windowFrame: tag == 'wide')));
       await frames(tester, 60);
       await shot(tester, '${tag}_menu');
 
-      expect(find.text('NEW'), tag == 'wide' ? findsOneWidget : findsNothing);
-      await tester.tap(find.text('PATCH NOTES'), kind: kind);
+      expect(find.text('New'), tag == 'wide' ? findsOneWidget : findsNothing);
+      await tester.tap(find.text('Patch notes'), kind: kind);
       await frames(tester);
       expect(find.text('Winter Update'), findsOneWidget);
       await shot(tester, '${tag}_patch');
@@ -72,26 +74,46 @@ void main() {
       if (tag == 'wide') {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       } else {
-        await tester.tap(find.text('BACK'), kind: kind);
+        await tester.tap(find.text('Back'), kind: kind);
       }
       await frames(tester);
-      expect(find.text('NEW'), findsNothing);
+      expect(find.text('New'), findsNothing);
       expect(Settings(storage.store).winter, isFalse);
       await tester.tap(find.byIcon(Icons.ac_unit_rounded), kind: kind);
       await frames(tester, 2);
       expect(Settings(storage.store).winter, isTrue);
-      await tester.tap(find.text('NEW RUN'), kind: kind);
+      await shot(tester, '${tag}_menu_winter');
+      // settings: the volume and the animations
+      await tester.tap(find.text('Settings'), kind: kind);
+      await frames(tester);
+      await shot(tester, '${tag}_settings');
+      await tester.tap(find.text('Simple'), kind: kind);
+      await frames(tester, 4);
+      expect(Settings(storage.store).simpleAnimations, isTrue);
+      await tester.tap(find.text('Full'), kind: kind);
+      await frames(tester, 4);
+      expect(Settings(storage.store).simpleAnimations, isFalse);
+      await tester.tap(find.text('Back'), kind: kind);
+      await frames(tester);
+      expect(find.text('New run'), findsOneWidget);
+
+      await tester.tap(find.text('New run'), kind: kind);
       await frames(tester);
       await shot(tester, '${tag}_chars');
 
+      // choose a hero in the roster, then press Play
+      // the longest text of all heroes
+      await tester.ensureVisible(find.text('Priest').first);
+      await tester.tap(find.text('Priest').first, kind: kind);
+      await frames(tester, 50);
+      await shot(tester, '${tag}_chars_priest');
+      await tester.ensureVisible(find.text('Mage').first);
       await tester.tap(find.text('Mage').first, kind: kind);
-      // landscape phones pick a hero first, then press Play
-      final play = find.text('PLAY');
-      if (play.evaluate().isNotEmpty) {
-        await frames(tester, 10);
-        await shot(tester, '${tag}_chars');
-        await tester.tap(play, kind: kind);
-      }
+      await frames(tester, 50);
+      await shot(tester, '${tag}_chars_mage');
+      await tester.ensureVisible(find.text('Play'));
+      await frames(tester, 2);
+      await tester.tap(find.text('Play'), kind: kind);
       await frames(tester, 240);
       await shot(tester, '${tag}_game');
 
@@ -102,25 +124,62 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await frames(tester);
       await shot(tester, '${tag}_pause');
+      // settings from the pause screen return to it
+      await tester.ensureVisible(find.text('Settings'));
+      await tester.tap(find.text('Settings'), kind: kind);
+      await frames(tester);
+      await shot(tester, '${tag}_settings_pause');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await frames(tester);
+      expect(find.text('Quit to menu'), findsOneWidget);
       final toggle = find.byIcon(Icons.ac_unit_rounded);
       await tester.ensureVisible(toggle);
       await tester.tap(toggle, kind: kind);
       await frames(tester, 2);
       expect(Settings(storage.store).winter, isFalse);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await frames(tester, 10);
+      await frames(tester);
+      expect(find.text('Quit to menu'), findsNothing);
+
+      // With a saved run, the primary action and its subtitle must still fit.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await frames(tester);
+      await tester.ensureVisible(find.text('Quit to menu'));
+      await tester.tap(find.text('Quit to menu'), kind: kind);
+      await frames(tester);
+      expect(find.text('Continue').hitTestable(), findsOneWidget);
+      await shot(tester, '${tag}_menu_saved');
+      await tester.tap(find.text('Continue'), kind: kind);
+      await frames(tester);
+      expect(find.text('Continue'), findsNothing);
 
       (shell as dynamic).debugLevelUp();
-      await frames(tester, 30);
+      // the cards burn in one after another
+      await frames(tester, 70);
       await shot(tester, '${tag}_levelup');
       await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
       await frames(tester, 10);
+
+      // a chest: skipped to its result, then closed
+      (shell as dynamic).debugChest(1);
+      await frames(tester, 60);
+      expect(find.text('Ironbound chest'), findsOneWidget);
+      if (tag == 'wide') {
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      } else {
+        await tester.tapAt(const Offset(20, 200));
+      }
+      await frames(tester, 30);
+      await shot(tester, '${tag}_chest');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await frames(tester, 20);
+      expect(find.text('Ironbound chest'), findsNothing);
 
       (shell as dynamic).debugKill();
       await frames(tester, 140);
       await shot(tester, '${tag}_over');
 
-      await tester.tap(find.text('MAIN MENU'), kind: kind);
+      await tester.tap(find.text('Main menu'), kind: kind);
       await frames(tester, 20);
       final classic = await tester.runAsync(() => codexPortraitBytes('bat'));
       final snowy = await tester.runAsync(() => codexPortraitBytes('bat', winter: true));
@@ -129,26 +188,34 @@ void main() {
       expect(snowy, isNot(equals(classic)));
       await tester.tap(find.byIcon(Icons.ac_unit_rounded), kind: kind);
       await frames(tester, 2);
-      await tester.tap(find.text('CODEX'), kind: kind);
+      await tester.tap(find.text('Codex'), kind: kind);
 
-      await frames(tester, 20);
+      await frames(tester, 36);
       expect(find.byIcon(Icons.ac_unit_rounded), findsWidgets);
       expect(find.byType(RawImage), findsWidgets);
       await shot(tester, '${tag}_codex_winter');
       // the hero and weapon chapters, then back to the first page for the next size
-      for (final (tab, name) in [('HEROES', 'codex_hero'), ('ARSENAL', 'codex_weapon'), ('CREATURES', '')]) {
+      for (final (tab, name) in [('Bosses', 'codex_boss'), ('Heroes', 'codex_hero'), ('Arsenal', 'codex_weapon'), ('Creatures', '')]) {
         await tester.tap(find.text(tab), kind: kind);
         await frames(tester, 20);
         if (name.isNotEmpty) await shot(tester, '${tag}_$name');
+        final more = switch (tab) { 'Heroes' => 'Priest', 'Arsenal' => 'Soul Chain', _ => null };
+        // a strip on narrow screens only builds what is in sight
+        if (more == null || find.text(more).evaluate().isEmpty) continue;
+        await tester.ensureVisible(find.text(more).first);
+        await frames(tester, 2);
+        await tester.tap(find.text(more).first, kind: kind);
+        await frames(tester, 20);
+        await shot(tester, '${tag}_${name}_new');
       }
-      await tester.ensureVisible(find.text('BACK'));
+      await tester.ensureVisible(find.text('Back'));
       await frames(tester, 2);
-      await tester.tap(find.text('BACK'), kind: kind);
+      await tester.tap(find.text('Back'), kind: kind);
       await frames(tester, 20);
       await tester.tap(find.byIcon(Icons.ac_unit_rounded), kind: kind);
       await frames(tester, 2);
-      await tester.tap(find.text('CODEX'), kind: kind);
-      await frames(tester, 20);
+      await tester.tap(find.text('Codex'), kind: kind);
+      await frames(tester, 36);
       expect(find.byIcon(Icons.ac_unit_rounded), findsNothing);
       await shot(tester, '${tag}_codex');
       await tester.pumpWidget(const SizedBox());

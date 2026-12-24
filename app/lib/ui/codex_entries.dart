@@ -6,7 +6,10 @@ class CodexEntry {
   final String text;
   final List<String> traits;
   final String tip;
-  const CodexEntry(this.text, this.traits, this.tip);
+
+  /// What each phase of a boss brings; the names are in its script.
+  final List<String> phases;
+  const CodexEntry(this.text, this.traits, this.tip, [this.phases = const []]);
 }
 
 const Map<String, CodexEntry> codexEntries = {
@@ -68,37 +71,77 @@ const Map<String, CodexEntry> codexEntries = {
   'skeleton': CodexEntry(
     "Raised by the Necro Lord in a ring around it. A plain chaser, but they keep coming.",
     ["Summoned"],
-    "Thin them out, but focus the Necro Lord: it raises more every 7 s.",
+    "Thin them out, but focus the Necro Lord: he keeps raising more.",
+  ),
+  'phylactery': CodexEntry(
+    "Three of these hold the Necro Lord's soul in his second phase. As long as one stands he cannot be hurt.",
+    ["Stationary", "Ward"],
+    "Follow the chains and smash all three: he is left stunned and takes more damage.",
+  ),
+  'eyelet': CodexEntry(
+    "Three small eyes keep watch over the Void Eye in its second phase. As long as one is open it cannot be hurt.",
+    ["Stationary", "Ward"],
+    "Close all three to leave the Void Eye stunned and taking more damage.",
   ),
   'slimeking': CodexEntry(
-    "Leaps onto you: a warning circle marks the landing spot and it cannot be hit while airborne. Each landing sends out a shockwave ring (two when enraged). Every 7% of HP it loses splits off two Slimelets.",
-    ["Leap", "Shockwave", "Splits"],
-    "Leave the warning circle before it lands, then jump the ring as it passes.",
+    "Leaps onto you and cannot be hit while airborne. Every 7% of HP he loses splits off two Slimelets.",
+    ["Leap", "Goo", "Splits"],
+    "The last leap of a chain winds him. That is your moment.",
+    [
+      "Single leaps that end in a shockwave, and globs of jelly.",
+      "Leaps twice and slides across the field. Everything he touches is left covered in goo that slows you.",
+      "Leaps three times, oozes goo as he walks and floods the ground around you. Escape through the splashes.",
+    ],
   ),
   'necrolord': CodexEntry(
-    "Keeps its distance and circles you, firing rings of skulls. Summons skeletons every 7 s (4, or 6 when enraged). Enraged, it also fires aimed triple skull volleys.",
-    ["Ranged", "Summoner"],
-    "Skull rings have gaps. Slip through them while you close in.",
+    "Keeps his distance behind rings and volleys of skulls, and raises Skeletons.",
+    ["Ranged", "Summoner", "Ward"],
+    "Skull rings have gaps, and every ring is turned to cover the gaps of the last.",
+    [
+      "Skull rings, aimed volleys and the first Skeletons.",
+      "Hides behind three Soul Jars that must be smashed. Hands claw out of the ground in rows, and he steps through runes.",
+      "Closes a prison of skulls around you with one way out. Steps from rune to rune, then needs a moment.",
+    ],
   ),
   'broodmother': CodexEntry(
-    "Skitters toward you in bursts, spits fans of webs and lays egg sacs that hatch into swarms. Enraged, it pounces after a short windup and lands with a shockwave.",
+    "Skitters toward you in bursts, spits fans of webs that slow you and lays eggs that hatch into swarms.",
     ["Summoner", "Webs", "Pounce"],
-    "Smash the egg sacs early and sidestep the web fan.",
+    "Smash the eggs early. She lies stunned after a fall or the last pounce of a chain.",
+    [
+      "Webs, eggs and a single pounce.",
+      "Pulls taut strands through where you stand. Climbs out of sight and drops on her shadow.",
+      "Sprays pools of venom, drops twice in a row and pounces three times.",
+    ],
   ),
   'golem': CodexEntry(
-    "Slow but hits hard. Telegraphs a straight charge and a ground slam that bursts into a shockwave ring. Enraged, it moves faster and attacks more often.",
-    ["Charge", "Slam", "Shockwave"],
-    "Back out of the slam circle, and step aside when it lines up a charge.",
+    "Slow but hits hard: a straight charge, a ground slam with a shockwave, and boulders thrown where you are heading.",
+    ["Charge", "Slam", "Boulders"],
+    "Stand behind a rock, wall or tree when he charges. Crashing into it stuns him.",
+    [
+      "One charge, one shockwave, a few boulders.",
+      "Fissures run out from under him, then again in between. Further shockwaves have an opening to step through.",
+      "His molten core lies bare: he walks on lava, and burning rocks rain down and leave it everywhere.",
+    ],
   ),
   'wyrm': CodexEntry(
-    "A serpent that weaves around you; its whole body hurts on contact. Breathes cones of ice shards and dives at you, ending in a frost nova. Enraged, icicles rain down around you.",
+    "A serpent that weaves around you; its whole body hurts on contact. Breathes cones of ice and dives at you.",
     ["Serpent", "Ranged", "Dive"],
-    "Never get pinned against its body. Dash across the tail, not the head.",
+    "Never get pinned against its body. It lies exhausted after its rings of frost.",
+    [
+      "Ice breath, single dives and falling icicles.",
+      "Coils around you before the middle freezes over, and sends out rings of frost with one opening each.",
+      "Rows of icicles roll over you with a single hole in each. Dives three times in a row.",
+    ],
   ),
   'voideye': CodexEntry(
-    "Drifts around you spraying spiral bullet streams, then sweeps the arena with a laser (two when enraged) and bursts into a ring of void orbs.",
-    ["Bullet hell", "Laser"],
-    "Move with the laser's sweep, not against it, and weave between the spirals.",
+    "Drifts around you spraying spirals of void orbs and sweeps the field with lasers.",
+    ["Bullet hell", "Laser", "Ward"],
+    "Move with the sweep of the laser, not against it. The eye tires after every one.",
+    [
+      "One spiral, one laser, bursts of orbs.",
+      "Three Eyelets keep it warded until they are gone. Beams cut the ground into squares, and it blinks into your way, leaving rifts behind.",
+      "Three lasers at once. It drags you in while rings roll out: aim for their openings.",
+    ],
   ),
   'goldfang': CodexEntry(
     "A greedy goblin merchant who rarely replaces a boss. He never attacks, keeps just out of reach and escapes with his treasure after 25 seconds. Every third coin he drops is a fake that explodes. Catch him and his sack holds a unique weapon or perk.",

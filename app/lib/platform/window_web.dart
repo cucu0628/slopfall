@@ -37,3 +37,31 @@ bool get isTouchPlatform {
   final w = web.window;
   return w.matchMedia('(pointer: coarse)').matches || (w.navigator.maxTouchPoints > 0 && w.matchMedia('(hover: none)').matches);
 }
+
+@JS('nightfallScale')
+external JSFunction? get _nightfallScale;
+
+@JS('nightfallFpsCap')
+external JSFunction? get _nightfallFpsCap;
+
+@JS('nightfallSoftwareGpu')
+external JSBoolean? get _nightfallSoftwareGpu;
+
+/// True when the browser has no hardware-accelerated WebGL 2 GPU.
+bool get isSoftwareGpu => _nightfallSoftwareGpu?.toDart ?? false;
+
+/// Draws with [scale] times the screen's resolution (web/index.html does it).
+bool setRenderScale(double scale) {
+  final f = _nightfallScale;
+  if (f == null) return false;
+  f.callAsFunction(null, scale.toJS);
+  return true;
+}
+
+/// Limits browser requestAnimationFrame delivery to [hz] (0 = auto).
+bool setFpsCap(int hz) {
+  final f = _nightfallFpsCap;
+  if (f == null) return false;
+  f.callAsFunction(null, hz.toJS);
+  return true;
+}

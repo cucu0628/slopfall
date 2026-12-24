@@ -17,7 +17,7 @@ class RotateHint extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Transform.rotate(angle: -0.5, child: const Icon(Icons.screen_rotation_rounded, size: 64, color: Nf.gold)),
+                  Transform.rotate(angle: -0.5, child: const Icon(Icons.screen_rotation_rounded, size: 64, color: Nf.ember)),
                   const SizedBox(height: Nf.s5),
                   Text('Turn your phone sideways', textAlign: TextAlign.center, style: Nf.display(size: Nf.fsXl)),
                   const SizedBox(height: Nf.s2),
