@@ -6,6 +6,7 @@ import '../content/perks.dart';
 import '../content/weapons.dart';
 import '../rng.dart';
 import '../types.dart';
+import 'coop.dart';
 
 const int maxWeaponSlots = 6;
 const int maxPerkSlots = 7;
@@ -78,11 +79,13 @@ PerkInst? _perk(Player p, String id) {
   return null;
 }
 
-List<UpgradeOption> _upgradePool(Player p) {
+/// Everything the player could take one level of right now.
+List<UpgradeOption> upgradePool(GameState s, Player p) {
   final pool = <UpgradeOption>[];
+  final team = hasTeam(s, p);
   final weaponSlots = slottedWeapons(p.weapons), perkSlots = slottedPerks(p.perks);
   // unique weapons (secret boss reward) level up like the others once owned
-  for (final id in [...weaponIds, ...uniqueWeaponIds]) {
+  for (final id in [...weaponIds, if (team) ...coopWeaponIds, ...uniqueWeaponIds]) {
     final w = _weapon(p, id);
     if (w != null) {
       if (w.level < maxWeaponLevel) pool.add(UpgradeOption(kind: 'weapon', id: id, level: w.level + 1));
@@ -90,7 +93,7 @@ List<UpgradeOption> _upgradePool(Player p) {
       pool.add(UpgradeOption(kind: 'weapon', id: id, level: 1));
     }
   }
-  for (final id in perkIds) {
+  for (final id in [...perkIds, if (team) ...coopPerkIds]) {
     final k = _perk(p, id);
     if (k != null) {
       if (k.level < perkDefs[id]!.max) pool.add(UpgradeOption(kind: 'perk', id: id, level: k.level + 1));
@@ -125,7 +128,7 @@ UpgradeOption _bonusOption(Player p, String id) => UpgradeOption(kind: 'bonus', 
 /// remaining slots are filled with endless bonus shards, so a level-up is
 /// never just a heal.
 List<UpgradeOption> rollChoices(GameState s, Player p, [int count = 3]) {
-  final pool = _upgradePool(p);
+  final pool = upgradePool(s, p);
   final out = <UpgradeOption>[];
   while (out.length < count && pool.isNotEmpty) {
     final o = weightedPick(s, pool, _optionWeight);
@@ -189,7 +192,7 @@ void chooseUpgrade(GameState s, Player p, int index) {
   final o = choices[math.max(0, math.min(index, choices.length - 1))];
   applyOption(s, p, o);
   p.choices = null;
-  s.events.add(const SfxEvent('select'));
+  s.events.add(SfxEvent('select', p.id));
 }
 
 /// Evolutions of a weapon whose required perk the player owns.
@@ -203,11 +206,12 @@ List<UpgradeOption> evoChoices(Player p, String weaponId) {
   return out;
 }
 
-bool _canEvolve(Player p, WeaponInst w) =>
+/// A max level weapon with a matching perk, not already waiting for its pick.
+bool canEvolve(Player p, WeaponInst w) =>
     !w.evolved && w.level >= maxWeaponLevel && !p.evoQueue.contains(w.id) && evoChoices(p, w.id).isNotEmpty;
 
 void updateLeveling(GameState s, Player p) {
-  if (p.dead || p.choices != null) return;
+  if (p.dead || p.deciding) return;
   // A pending evolution pick comes before regular level-ups.
   while (p.evoQueue.isNotEmpty) {
     final id = p.evoQueue.removeAt(0);
@@ -221,58 +225,4 @@ void updateLeveling(GameState s, Player p) {
     p.pendingLevels--;
     p.choices = rollChoices(s, p);
   }
-}
-
-String optionName(UpgradeOption o) {
-  switch (o.kind) {
-    case 'weapon':
-      return '${weaponDefs[o.id]!.name} ${o.level > 1 ? 'Lv ${o.level}' : '(new)'}';
-    case 'perk':
-      return '${o.rarity > 0 ? '${rarities[o.rarity].name} ' : ''}${perkDefs[o.id]!.name} ${o.level > 1 ? 'Lv ${o.level}' : '(new)'}';
-    case 'ability':
-      return 'Ability Lv ${o.level}';
-    case 'evo':
-      return weaponDefs[o.id]!.evos[o.level].name;
-    case 'bonus':
-      return bonusDefs[o.id]!.name;
-    default:
-      return 'Heal';
-  }
-}
-
-/// Chest: unlocks an evolution if a max level weapon qualifies (the player
-/// then picks which one), otherwise grants random upgrades.
-void openChest(GameState s, Player p, bool big) {
-  final items = <String>[];
-  var count = big ? 3 : 1;
-  WeaponInst? w;
-  for (final x in p.weapons) {
-    if (_canEvolve(p, x)) {
-      w = x;
-      break;
-    }
-  }
-  if (w != null) {
-    p.evoQueue.add(w.id);
-    items.add('Evolution unlocked: ${weaponDefs[w.id]!.name}!');
-    count--;
-  }
-  for (var i = 0; i < count; i++) {
-    final pool = _upgradePool(p).where((o) => o.level > 1).toList();
-    final opts = pool.isNotEmpty ? pool : _upgradePool(p);
-    final bonus = _availableBonuses(p);
-    final UpgradeOption? o = opts.isNotEmpty
-        ? opts[(rand(s) * opts.length).floor()]
-        : bonus.isNotEmpty
-        ? _bonusOption(p, bonus[(rand(s) * bonus.length).floor()])
-        : null;
-    if (o == null) {
-      healPlayer(s, p, p.stats.maxHp * 0.3);
-      items.add('Heal');
-      continue;
-    }
-    applyOption(s, p, o);
-    items.add(optionName(o));
-  }
-  s.events.add(ChestEvent(p.id, items));
 }

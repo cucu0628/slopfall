@@ -8,7 +8,7 @@ import 'package:nightfall_sim/nightfall_sim.dart';
 InputCmd botInput(GameState s, String id) {
   final p = s.players.firstWhere((x) => x.id == id);
   final a = s.tick / 120;
-  return InputCmd(mx: jsCos(a), my: jsSin(a), ax: 200, ay: 50, ability: true, dash: s.tick % 200 == 0, choose: p.choices != null ? 0 : -1);
+  return InputCmd(mx: jsCos(a), my: jsSin(a), ax: 200, ay: 50, ability: true, dash: s.tick % 200 == 0, choose: p.deciding ? 0 : -1);
 }
 
 void run(GameState s, int ticks) {

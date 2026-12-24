@@ -67,6 +67,9 @@ class Stats {
   double burn = 0; // chance to ignite on hit
   double gemDouble = 0; // chance for a collected XP pickup to count twice
   double maxHpMul = 1; // applied after every flat max HP bonus
+  double fellowship = 0; // extra damage per teammate nearby (co-op)
+  double communion = 0; // share of received healing passed on to teammates nearby (co-op)
+  double guard = 0; // less damage for the hero and teammates nearby (co-op)
 
   Stats();
 
@@ -74,6 +77,7 @@ class Stats {
     'might', 'cooldown', 'speed', 'maxHp', 'regen', 'armor', 'magnet', 'area', 'duration', 'amount', 'crit', //
     'critDamage', 'bloodlustCap', 'shatter', 'afterimage',
     'growth', 'lifesteal', 'lifestealCap', 'dr', 'burn', 'gemDouble', 'maxHpMul',
+    'fellowship', 'communion', 'guard',
   ];
 
   double operator [](String k) => switch (k) {
@@ -99,6 +103,9 @@ class Stats {
     'burn' => burn,
     'gemDouble' => gemDouble,
     'maxHpMul' => maxHpMul,
+    'fellowship' => fellowship,
+    'communion' => communion,
+    'guard' => guard,
     _ => throw ArgumentError('unknown stat $k'),
   };
 
@@ -148,6 +155,12 @@ class Stats {
         gemDouble = v;
       case 'maxHpMul':
         maxHpMul = v;
+      case 'fellowship':
+        fellowship = v;
+      case 'communion':
+        communion = v;
+      case 'guard':
+        guard = v;
       default:
         throw ArgumentError('unknown stat $k');
     }
@@ -228,13 +241,13 @@ class UpgradeOption {
   final String kind;
   final String id;
   final int level;
-  final int rarity; // perks only: index into RARITIES
+  final int rarity; // index into rarities; above 0 on perks and chest loot only
 
   const UpgradeOption({required this.kind, required this.id, required this.level, this.rarity = 0});
 
   UpgradeOption withRarity(int r) => UpgradeOption(kind: kind, id: id, level: level, rarity: r);
 
-  Map<String, Object?> toJson() => {'kind': kind, 'id': id, 'level': level, if (kind == 'perk') 'rarity': rarity};
+  Map<String, Object?> toJson() => {'kind': kind, 'id': id, 'level': level, if (kind == 'perk' || rarity > 0) 'rarity': rarity};
 
   factory UpgradeOption.fromJson(Object? json) {
     final m = jmap(json);
@@ -250,6 +263,24 @@ class UpgradeOption {
 
   @override
   String toString() => 'UpgradeOption($kind, $id, $level, $rarity)';
+}
+
+/// A chest the player has opened but not looked through yet. The loot is
+/// already theirs; this only waits for the reveal.
+class ChestOpening {
+  final int tier;
+  final List<UpgradeOption> loot;
+  const ChestOpening(this.tier, this.loot);
+
+  Map<String, Object?> toJson() => {
+    'tier': tier,
+    'loot': [for (final o in loot) o.toJson()],
+  };
+
+  factory ChestOpening.fromJson(Object? json) {
+    final m = jmap(json);
+    return ChestOpening(jint(m['tier']), [for (final o in jlist(m['loot'])) UpgradeOption.fromJson(o)]);
+  }
 }
 
 class Player implements Moving {
@@ -302,11 +333,16 @@ class Player implements Moving {
   List<String> evoQueue = []; // weapons waiting for the player to pick an evolution
   int pendingLevels = 0;
   List<UpgradeOption>? choices;
+  List<ChestOpening> chests = []; // opened, waiting to be looked through
   bool dead = false;
+  bool gone = false; // left a co-op run: stays dead
   int kills = 0;
   Map<String, double> dmgDealt = {};
 
   Player({required this.id, required this.charId, required this.x, required this.y}) : px = x, py = y, anchorX = x, anchorY = y;
+
+  /// The run waits for this player: a chest to look through or a card to pick.
+  bool get deciding => chests.isNotEmpty || choices != null;
 
   /// A shallow copy with its own lists (used by stat previews and tests).
   Player copy() => Player.fromJson(toJson());
@@ -323,7 +359,9 @@ class Player implements Moving {
     'lsBudget': lsBudget, 'idleT': idleT, 'anchorX': anchorX, 'anchorY': anchorY, 'skyfallCd': skyfallCd,
     'skyfallN': skyfallN, 'slowT': slowT, 'evoQueue': [...evoQueue], 'pendingLevels': pendingLevels,
     'choices': choices == null ? null : [for (final o in choices!) o.toJson()],
+    'chests': [for (final c in chests) c.toJson()],
     'dead': dead, 'kills': kills, 'dmgDealt': {...dmgDealt},
+    if (gone) 'gone': true,
   };
 
   factory Player.fromJson(Object? json) {
@@ -370,7 +408,9 @@ class Player implements Moving {
       ..evoQueue = [for (final s in jlist(m['evoQueue'])) jstr(s)]
       ..pendingLevels = jint(m['pendingLevels'])
       ..choices = m['choices'] is List ? [for (final o in jlist(m['choices'])) UpgradeOption.fromJson(o)] : null
+      ..chests = [for (final c in jlist(m['chests'])) ChestOpening.fromJson(c)]
       ..dead = jbool(m['dead'])
+      ..gone = jbool(m['gone'])
       ..kills = jint(m['kills'])
       ..dmgDealt = {for (final e in jmap(m['dmgDealt']).entries) e.key: jnum(e.value)};
     return p;
@@ -430,6 +470,14 @@ class Enemy implements Moving {
   double burnTick = 0;
   PlayerId burnOwner = '';
   double healReadyAt = 0; // game time when shamans may heal this boss again
+  // boss fight, see systems/bosses/engine.dart
+  int phase = 0;
+  String move = ''; // attack under way, '' between two
+  String lastMove = '';
+  List<String> deck = []; // attacks still to come before the deck is shuffled again
+  double ward = 0; // cannot be hurt for this long
+  double exposed = 0; // takes more damage for this long
+  double anchorT = 0; // anchors hold the ward for at most this long
   bool dead = false;
 
   Enemy({required this.id, required this.type, required this.x, required this.y}) : px = x, py = y;
@@ -440,7 +488,8 @@ class Enemy implements Moving {
     'slowT': slowT, 'slowAmt': slowAmt, 'flash': flash, 'state': state, 't': t, 't2': t2, 't3': t3, 'tx': tx,
     'ty': ty, 'sx': sx, 'sy': sy, 'ang': ang, 'dmgAcc': dmgAcc, 'intangible': intangible, 'trail': [...trail],
     'burnT': burnT, 'burnDps': burnDps, 'burnTick': burnTick, 'burnOwner': burnOwner,
-    'healReadyAt': healReadyAt, 'dead': dead,
+    'healReadyAt': healReadyAt, 'phase': phase, 'move': move, 'lastMove': lastMove, 'deck': [...deck],
+    'ward': ward, 'exposed': exposed, 'anchorT': anchorT, 'dead': dead,
   };
 
   factory Enemy.fromJson(Object? json) {
@@ -479,6 +528,13 @@ class Enemy implements Moving {
       ..burnTick = jnum(m['burnTick'])
       ..burnOwner = jstr(m['burnOwner'])
       ..healReadyAt = jnum(m['healReadyAt'])
+      ..phase = jint(m['phase'])
+      ..move = jstr(m['move'])
+      ..lastMove = jstr(m['lastMove'])
+      ..deck = [for (final c in m['deck'] is List ? m['deck'] as List : const []) jstr(c)]
+      ..ward = jnum(m['ward'])
+      ..exposed = jnum(m['exposed'])
+      ..anchorT = jnum(m['anchorT'])
       ..dead = jbool(m['dead']);
   }
 }
@@ -600,6 +656,7 @@ class Zone implements Pos {
   List<double> pts;
   Map<int, double> hits = {};
   double burn; // base burn damage per second applied to enemies hit (0 = none)
+  double heal; // what it heals heroes by, see its behaviour (0 = nothing)
   bool fired = false;
   bool dead = false;
 
@@ -621,6 +678,7 @@ class Zone implements Pos {
     this.arc = 0,
     List<double>? pts,
     this.burn = 0,
+    this.heal = 0,
   }) : r0 = r0 ?? r,
        maxLife = life,
        pts = pts ?? [];
@@ -629,6 +687,7 @@ class Zone implements Pos {
     'id': id, 'owner': owner, 'src': src, 'kind': kind, 'x': x, 'y': y, 'r': r, 'r0': r0, 'life': life, //
     'maxLife': maxLife, 'delay': delay, 'dmg': dmg, 'knock': knock, 'slow': slow, 'ang': ang, 'arc': arc,
     'pts': [...pts], 'hits': _hitsJson(hits), 'burn': burn, 'fired': fired, 'dead': dead,
+    if (heal > 0) 'heal': heal,
   };
 
   factory Zone.fromJson(Object? json) {
@@ -651,6 +710,7 @@ class Zone implements Pos {
         arc: jnum(m['arc']),
         pts: jnums(m['pts']),
         burn: jnum(m['burn']),
+        heal: jnum(m['heal']),
       )
       ..maxLife = jnum(m['maxLife'], jnum(m['life'], 0.3))
       ..hits = _hitsFrom(m['hits'])
@@ -718,7 +778,7 @@ class EnemyProjectile implements Moving {
 class Hazard implements Pos {
   int id;
   String kind;
-  int src; // enemy id the hazard is attached to (lasers)
+  int src; // the boss it belongs to; lasers also follow it
   @override
   double x;
   @override
@@ -733,6 +793,7 @@ class Hazard implements Pos {
   double maxWarn;
   double life;
   double dmg;
+  String leaves = ''; // kind of pool it leaves behind
   Map<String, double> hit = {};
   bool fired = false;
   bool dead = false;
@@ -757,7 +818,7 @@ class Hazard implements Pos {
   Map<String, Object?> toJson() => {
     'id': id, 'kind': kind, 'src': src, 'x': x, 'y': y, 'r': r, 'w': w, 'speed': speed, 'ang': ang, //
     'angVel': angVel, 'len': len, 'warn': warn, 'maxWarn': maxWarn, 'life': life, 'dmg': dmg,
-    'hit': {...hit}, 'fired': fired, 'dead': dead,
+    'leaves': leaves, 'hit': {...hit}, 'fired': fired, 'dead': dead,
   };
 
   factory Hazard.fromJson(Object? json) {
@@ -779,6 +840,7 @@ class Hazard implements Pos {
         life: jnum(m['life'], 1),
       )
       ..maxWarn = jnum(m['maxWarn'], jnum(m['warn']))
+      ..leaves = jstr(m['leaves'])
       ..hit = {for (final e in jmap(m['hit']).entries) e.key: jnum(e.value)}
       ..fired = jbool(m['fired'])
       ..dead = jbool(m['dead']);
@@ -895,13 +957,14 @@ class Pickup implements Moving {
   PlayerId target = ''; // '' = nobody
   double sp = 0;
   bool big; // boss chest
+  int tier = 0; // chests: index into chestTiers
   bool dead = false;
 
   Pickup({required this.id, required this.kind, required this.x, required this.y, this.value = 0, this.big = false}) : px = x, py = y;
 
   Map<String, Object?> toJson() => {
     'id': id, 'kind': kind, 'x': x, 'y': y, 'px': px, 'py': py, 'value': value, 'target': target, 'sp': sp, //
-    'big': big, 'dead': dead,
+    'big': big, 'tier': tier, 'dead': dead,
   };
 
   factory Pickup.fromJson(Object? json) {
@@ -911,6 +974,7 @@ class Pickup implements Moving {
       ..py = jnum(m['py'], jnum(m['y']))
       ..target = jstr(m['target'])
       ..sp = jnum(m['sp'])
+      ..tier = jint(m['tier'])
       ..dead = jbool(m['dead']);
   }
 }
@@ -979,9 +1043,17 @@ class SimConfig {
   double waveDuration;
   bool godMode;
 
-  SimConfig({this.pauseOnLevelUp = true, this.waveDuration = 45, this.godMode = false});
+  /// Several heroes on one team, see systems/coop.dart.
+  bool coop;
 
-  Map<String, Object?> toJson() => {'pauseOnLevelUp': pauseOnLevelUp, 'waveDuration': waveDuration, 'godMode': godMode};
+  SimConfig({this.pauseOnLevelUp = true, this.waveDuration = 45, this.godMode = false, this.coop = false});
+
+  Map<String, Object?> toJson() => {
+    'pauseOnLevelUp': pauseOnLevelUp,
+    'waveDuration': waveDuration,
+    'godMode': godMode,
+    if (coop) 'coop': true,
+  };
 
   factory SimConfig.fromJson(Object? json) {
     final m = jmap(json);
@@ -989,6 +1061,7 @@ class SimConfig {
       pauseOnLevelUp: jbool(m['pauseOnLevelUp'], true),
       waveDuration: jnum(m['waveDuration'], 45),
       godMode: jbool(m['godMode']),
+      coop: jbool(m['coop']),
     );
   }
 }
@@ -1026,6 +1099,13 @@ class PlayerDeathEvent extends SimEvent {
   const PlayerDeathEvent(this.pid);
 }
 
+/// A fallen hero is back on their feet (co-op), on their own or called back by a Priest.
+class ReviveEvent extends SimEvent {
+  final PlayerId pid;
+  final PlayerId? by;
+  const ReviveEvent(this.pid, [this.by]);
+}
+
 class HealEvent extends SimEvent {
   final PlayerId pid;
   final int v;
@@ -1054,6 +1134,15 @@ class BossEvent extends SimEvent {
   const BossEvent(this.id, this.name);
 }
 
+/// A boss has been driven into its next phase.
+class BossPhaseEvent extends SimEvent {
+  final String id;
+  final int phase;
+  final String name;
+  final double x, y;
+  const BossPhaseEvent(this.id, this.phase, this.name, this.x, this.y);
+}
+
 class EscapeEvent extends SimEvent {
   final double x, y;
   final String name;
@@ -1080,8 +1169,9 @@ class PickupEvent extends SimEvent {
 
 class ChestEvent extends SimEvent {
   final PlayerId pid;
-  final List<String> items;
-  const ChestEvent(this.pid, this.items);
+  final int tier;
+  final List<UpgradeOption> loot;
+  const ChestEvent(this.pid, this.tier, this.loot);
 }
 
 class EvolveEvent extends SimEvent {
@@ -1108,7 +1198,10 @@ class DodgeEvent extends SimEvent {
 
 class SfxEvent extends SimEvent {
   final String name;
-  const SfxEvent(this.name);
+
+  /// Only this player hears it; null = everyone.
+  final PlayerId? pid;
+  const SfxEvent(this.name, [this.pid]);
 }
 
 class ShakeEvent extends SimEvent {

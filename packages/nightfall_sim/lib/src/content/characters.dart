@@ -161,6 +161,26 @@ const _defs = <CharacterDef>[
       upgrade: '+1s duration, +25% damage, -6% cooldown',
     ),
   ),
+  CharacterDef(
+    id: 'priest',
+    name: 'Priest',
+    title: 'Last Light of the Chapel',
+    color: '#e9dfc8',
+    accent: '#ffe39a',
+    hp: 110,
+    speed: 155,
+    weapon: 'smite',
+    passive: 'Prayer: you and teammates nearby heal 0.8 HP per second',
+    mods: {},
+    ability: AbilityDef(
+      name: 'Hallowed Ground',
+      desc:
+          'Blesses the ground for 6s: heroes on it heal 3% max HP per second, enemies are seared and slowed. '
+          'In co-op it also raises a fallen teammate, which doubles the cooldown.',
+      cd: 16,
+      upgrade: '+1s duration, +25% damage, +8% radius, -6% cooldown',
+    ),
+  ),
 ];
 
 final Map<String, CharacterDef> characterDefs = {for (final d in _defs) d.id: d};

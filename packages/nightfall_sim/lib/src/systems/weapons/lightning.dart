@@ -9,7 +9,7 @@ void fireLightning(GameState s, Player p, WeaponInst w, WStats st, double dt) {
   if (w.cd > 0) return;
   final candidates = s.enemies.where((e) {
     final dx = e.x - p.x, dy = e.y - p.y;
-    return !e.dead && !e.intangible && dx * dx + dy * dy < 550 * 550;
+    return !e.dead && !e.intangible && e.ward <= 0 && dx * dx + dy * dy < 550 * 550;
   }).toList();
   if (candidates.isEmpty) return;
   w.cd = st.cd;

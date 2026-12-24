@@ -22,6 +22,9 @@ class PerkDef {
   /// Only granted by the secret boss: never offered on level-up and takes no slot.
   final bool unique;
 
+  /// Only offered while there is a teammate (co-op).
+  final bool coop;
+
   const PerkDef({
     required this.id,
     required this.name,
@@ -32,6 +35,7 @@ class PerkDef {
     required this.desc,
     required this.apply,
     this.unique = false,
+    this.coop = false,
   });
 }
 
@@ -43,11 +47,13 @@ class Rarity {
   const Rarity(this.name, this.mul, this.chance, this.color);
 }
 
-/// Common / Rare / Epic: effect multiplier and roll chance of a perk level-up.
+/// Effect multiplier and roll chance of a perk level-up. Legendary never
+/// comes from a level-up, only out of a chest.
 const List<Rarity> rarities = [
   Rarity('Common', 1, 0.81, '#9aa3c4'),
   Rarity('Rare', 1.4, 0.15, '#4fa3ff'),
   Rarity('Epic', 1.8, 0.04, '#c084ff'),
+  Rarity('Legendary', 2.5, 0, '#ffc24a'),
 ];
 
 String _pct(double v) => '${jsNum(jsRound(v * 10) / 10)}%';
@@ -241,6 +247,40 @@ final _defs = <PerkDef>[
     desc: (m) => '+${_pct(12 * m)} damage for 2s after dashing',
     apply: (s, p) => s.afterimage += 0.12 * p,
   ),
+  // the perks of a team: what counts as nearby is bondRange (systems/coop.dart)
+  PerkDef(
+    id: 'fellowship',
+    name: 'Fellowship',
+    icon: '⚑',
+    color: '#ffb36b',
+    max: 5,
+    rarity: true,
+    coop: true,
+    desc: (m) => '+${_pct(5 * m)} damage for every teammate nearby',
+    apply: (s, p) => s.fellowship += 0.05 * p,
+  ),
+  PerkDef(
+    id: 'communion',
+    name: 'Communion',
+    icon: '☩',
+    color: '#a8f0b4',
+    max: 5,
+    rarity: true,
+    coop: true,
+    desc: (m) => 'Teammates nearby also receive ${_pct(12 * m)} of your healing, even at full health',
+    apply: (s, p) => s.communion += 0.12 * p,
+  ),
+  PerkDef(
+    id: 'guardian',
+    name: 'Guardian',
+    icon: '⛨',
+    color: '#9fc0ff',
+    max: 5,
+    rarity: true,
+    coop: true,
+    desc: (m) => 'You and teammates nearby take ${_pct(4 * m)} less damage while together (max 35%)',
+    apply: (s, p) => s.guard += 0.04 * p,
+  ),
   PerkDef(
     id: 'goldpurse',
     name: "Goldfang's Purse",
@@ -260,10 +300,14 @@ final _defs = <PerkDef>[
 
 final Map<String, PerkDef> perkDefs = {for (final d in _defs) d.id: d};
 
-/// Perks that level-ups may offer; unique ones are excluded.
+/// Perks that level-ups may offer in every run; unique and co-op ones are excluded.
 final List<String> perkIds = [
   for (final d in _defs)
-    if (!d.unique) d.id,
+    if (!d.unique && !d.coop) d.id,
+];
+final List<String> coopPerkIds = [
+  for (final d in _defs)
+    if (d.coop) d.id,
 ];
 
 /// Owned perks that count against the regular slot limit.
@@ -313,7 +357,7 @@ final _bonusDefs = <BonusDef>[
     color: '#ffd166',
     desc: '-3% cooldowns (stacks up to 15 times)',
     max: 15,
-    apply: (s, n) => s.cooldown *= math.pow(0.97, math.min(n, 15)).toDouble(),
+    apply: (s, n) => s.cooldown *= powInt(0.97, math.min(n, 15).toInt()),
   ),
   BonusDef(
     id: 'reach',

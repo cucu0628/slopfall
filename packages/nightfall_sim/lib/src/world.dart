@@ -5,6 +5,8 @@ import 'js.dart';
 import 'map.dart';
 import 'spatial.dart';
 import 'systems/abilities.dart';
+import 'systems/chests.dart';
+import 'systems/coop.dart';
 import 'systems/enemies.dart';
 import 'systems/hazards.dart';
 import 'systems/idle.dart';
@@ -21,9 +23,17 @@ class PlayerSetup {
   const PlayerSetup(this.id, this.charId);
 }
 
-GameState createGame(int seed, List<PlayerSetup> setups, {bool pauseOnLevelUp = true, double waveDuration = 45, bool godMode = false}) {
+/// A [coop] run never pauses: see systems/coop.dart for what changes.
+GameState createGame(
+  int seed,
+  List<PlayerSetup> setups, {
+  bool pauseOnLevelUp = true,
+  double waveDuration = 45,
+  bool godMode = false,
+  bool coop = false,
+}) {
   final s = GameState(
-    cfg: SimConfig(pauseOnLevelUp: pauseOnLevelUp, waveDuration: waveDuration, godMode: godMode),
+    cfg: SimConfig(pauseOnLevelUp: pauseOnLevelUp && !coop, waveDuration: waveDuration, godMode: godMode, coop: coop),
     mapSeed: hash(seed, 17, 31),
     rng: i32(seed),
     players: [for (var i = 0; i < setups.length; i++) createPlayer(setups[i].id, setups[i].charId, i * 60.0, 0)],
@@ -33,7 +43,7 @@ GameState createGame(int seed, List<PlayerSetup> setups, {bool pauseOnLevelUp = 
   return s;
 }
 
-/// Inputs may come from the network one day: never trust them.
+/// Inputs may come from the network: never trust them.
 InputCmd _sanitize(InputCmd? cmd) {
   if (cmd == null) return InputCmd();
   return InputCmd(
@@ -47,14 +57,14 @@ InputCmd _sanitize(InputCmd? cmd) {
   );
 }
 
-bool isFrozen(GameState s) => s.cfg.pauseOnLevelUp && s.players.any((p) => !p.dead && p.choices != null);
+bool isFrozen(GameState s) => s.cfg.pauseOnLevelUp && s.players.any((p) => !p.dead && p.deciding);
 
 const double _webSlow = 0.55;
 const double _dashSpeed = 1050;
 const double _dashTime = 0.18;
 
 /// Universal dash: a short invulnerable burst in the movement (or facing) direction.
-void _startDash(GameState s, Player p, InputCmd cmd) {
+void _startDash(Player p, InputCmd cmd) {
   var dx = cmd.mx, dy = cmd.my;
   if (hypot(dx, dy) < 0.1) {
     dx = p.fx;
@@ -67,23 +77,16 @@ void _startDash(GameState s, Player p, InputCmd cmd) {
   p.dashY = (dy / l) * _dashSpeed;
   p.invuln = math.max(p.invuln, _dashTime + 0.15);
   p.dashCd = p.dashMaxCd;
-  s.events.add(DashEvent(p.id));
 }
 
-void _updatePlayer(GameState s, Player p, InputCmd cmd, double dt) {
-  if (p.bloodlustT > 0) {
-    p.bloodlustT = math.max(0, p.bloodlustT - dt);
-    if (p.bloodlustT == 0) p.bloodlustStacks = 0;
-  }
-  p.afterimageT = math.max(0, p.afterimageT - dt);
-  p.ax = cmd.ax;
-  p.ay = cmd.ay;
-  p.invuln = math.max(0, p.invuln - dt);
-  p.hurtT = math.max(0, p.hurtT - dt);
+/// A tick's movement: walking, dashing, and not through trees. Returns whether
+/// a dash has begun.
+bool _move(int mapSeed, Player p, InputCmd cmd, double dt) {
   p.dashMaxCd = (p.charId == 'ranger' ? 1.8 : 2.6) * p.stats.cooldown;
   p.dashCd = math.max(0, p.dashCd - dt);
   p.slowT = math.max(0, p.slowT - dt);
-  if (cmd.dash && p.dashCd <= 0 && p.dashT <= 0) _startDash(s, p, cmd);
+  final dashes = cmd.dash && p.dashCd <= 0 && p.dashT <= 0;
+  if (dashes) _startDash(p, cmd);
   if (p.dashT > 0) {
     p.dashT -= dt;
     p.x += p.dashX * dt;
@@ -104,9 +107,53 @@ void _updatePlayer(GameState s, Player p, InputCmd cmd, double dt) {
       p.fy = my / fl;
     }
   }
-  resolveObstacles(s.mapSeed, p, p.radius);
+  resolveObstacles(mapSeed, p, p.radius);
+  return dashes;
+}
+
+/// Where [p] will be, and how fast (px, py: a tick earlier), once [cmds] have
+/// been played. Leaves the run alone: co-op guests see their own hero react
+/// before the host has answered.
+Player foresee(GameState s, Player p, Iterable<InputCmd> cmds) {
+  final f = Player(id: p.id, charId: p.charId, x: p.x, y: p.y)
+    ..px = p.x
+    ..py = p.y
+    ..fx = p.fx
+    ..fy = p.fy
+    ..stats = p.stats
+    ..radius = p.radius
+    ..slowT = p.slowT
+    ..dashT = p.dashT
+    ..dashX = p.dashX
+    ..dashY = p.dashY
+    ..dashCd = p.dashCd;
+  if (p.dead || isSheltered(s, p) || s.gameOver) return f;
+  for (final c in cmds) {
+    f
+      ..px = f.x
+      ..py = f.y;
+    _move(s.mapSeed, f, _sanitize(c), dt60);
+  }
+  return f;
+}
+
+void _updatePlayer(GameState s, Player p, InputCmd cmd, double dt) {
+  if (p.bloodlustT > 0) {
+    p.bloodlustT = math.max(0, p.bloodlustT - dt);
+    if (p.bloodlustT == 0) p.bloodlustStacks = 0;
+  }
+  p.afterimageT = math.max(0, p.afterimageT - dt);
+  p.ax = cmd.ax;
+  p.ay = cmd.ay;
+  p.invuln = math.max(0, p.invuln - dt);
+  p.hurtT = math.max(0, p.hurtT - dt);
+  if (_move(s.mapSeed, p, cmd, dt)) s.events.add(DashEvent(p.id));
   updateIdle(s, p, dt);
-  if (p.stats.regen > 0) p.hp = math.min(p.stats.maxHp, p.hp + p.stats.regen * dt);
+  if (p.stats.regen > 0) {
+    p.hp = math.min(p.stats.maxHp, p.hp + p.stats.regen * dt);
+    shareHealing(s, p, p.stats.regen * dt);
+  }
+  if (p.charId == 'priest') pray(s, p, dt);
   updateAbility(s, p, cmd, dt);
   updateWeapons(s, p, dt);
 }
@@ -139,7 +186,10 @@ void step(GameState s, Map<String, InputCmd> inputs, [double dt = dt60]) {
 
   for (final p in s.players) {
     final cmd = _sanitize(inputs[p.id]);
-    if (p.choices != null && cmd.choose >= 0) chooseUpgrade(s, p, cmd.choose);
+    if (cmd.choose >= 0 && p.deciding) {
+      p.chests.isNotEmpty ? closeChest(p) : chooseUpgrade(s, p, cmd.choose);
+      if (s.cfg.coop) leaveShelter(p);
+    }
     updateLeveling(s, p);
   }
   if (isFrozen(s)) return;
@@ -155,7 +205,7 @@ void step(GameState s, Map<String, InputCmd> inputs, [double dt = dt60]) {
   buildGrid(s);
 
   for (final p in s.players) {
-    if (!p.dead) _updatePlayer(s, p, _sanitize(inputs[p.id]), dt);
+    if (!p.dead) _updatePlayer(s, p, isSheltered(s, p) ? holdStill(p) : _sanitize(inputs[p.id]), dt);
   }
   updateEnemies(s, dt);
   updateProjectiles(s, dt);

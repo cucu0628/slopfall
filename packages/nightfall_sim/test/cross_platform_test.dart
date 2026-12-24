@@ -6,6 +6,7 @@
 
 import 'package:test/test.dart';
 
+import 'fixtures/boss_final.dart';
 import 'fixtures/ts_golden_final.dart';
 import 'fixtures/turret_final.dart';
 import 'golden_runner.dart';
@@ -17,7 +18,7 @@ void main() {
       final name = sc['name'] as String;
       test(name, () {
         final s = runScenario(sc, goldenSample, (_) {});
-        expect(diffFingerprints(fingerprint(s), turretFinal[name] ?? goldenFinal[name]!), isNull);
+        expect(diffFingerprints(fingerprint(s), bossFinal[name] ?? turretFinal[name] ?? goldenFinal[name]!), isNull);
       });
     }
   });

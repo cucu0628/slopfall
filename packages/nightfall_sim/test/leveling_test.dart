@@ -54,12 +54,16 @@ void main() {
       final s = createGame(8, [const PlayerSetup('p1', 'mage')]);
       final p = s.players[0];
       p.weapons[0].level = 8;
-      openChest(s, p, false);
+      openChest(s, p, 0);
       expect(p.evoQueue, isEmpty); // no qualifying perk yet
+      p.chests.clear();
 
       p.perks.addAll([PerkInst(id: 'haste'), PerkInst(id: 'area')]);
-      openChest(s, p, false);
+      openChest(s, p, 0);
+      expect(p.chests.single.loot.last.kind, 'evo');
       step(s, {'p1': idleCmd()});
+      expect(p.choices, isNull); // the chest is looked through first
+      step(s, {'p1': idleCmd(choose: 0)});
       expect(p.choices?.map((o) => o.kind).toList(), ['evo', 'evo']);
       expect(p.choices?.map((o) => weaponDefs['bolt']!.evos[o.level].id).toList(), ['arcanestorm', 'prism']);
 
@@ -70,7 +74,7 @@ void main() {
 
       // simulation keeps running with the chosen evolution
       for (var i = 0; i < 600; i++) {
-        step(s, {'p1': idleCmd(choose: p.choices != null ? 0 : -1)});
+        step(s, {'p1': idleCmd(choose: p.deciding ? 0 : -1)});
       }
       expect(s.projectiles.any((pr) => pr.kind == 'prism'), isTrue);
     });
@@ -101,7 +105,7 @@ void main() {
       expect(p.perks[0].power, closeTo(rarities[2].mul, 1e-9));
       expect(p.stats.might, closeTo(1 + 0.1 * rarities[2].mul, 1e-9));
       // rarity rolls stay mostly common
-      final counts = [0, 0, 0];
+      final counts = [0, 0, 0, 0];
       for (var i = 0; i < 400; i++) {
         for (final o in rollChoices(s, p)) {
           if (o.kind == 'perk' && perkDefs[o.id]!.rarity) counts[o.rarity]++;
@@ -109,6 +113,7 @@ void main() {
       }
       expect(counts[0], greaterThan(counts[1]));
       expect(counts[1], greaterThan(counts[2]));
+      expect(counts[3], 0); // only chests hold legendary things
     });
 
     test('stops offering Time Shards at their 15 stack limit', () {

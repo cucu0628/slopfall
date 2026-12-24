@@ -31,16 +31,16 @@ void main() {
 
     test('keeps boss HP and does not bring back a killed boss', () {
       final s = createGame(48, [const PlayerSetup('p1', 'knight')], godMode: true);
-      startWave(s, 20);
+      startWave(s, pairedBossWave);
       final bosses = s.enemies.where((e) => e.boss).toList();
       final a = bosses[0], b = bosses[1];
-      damageEnemy(s, a, a.hp + 1, null, 'test');
+      killEnemy(s, a, null);
       damageEnemy(s, b, b.maxHp * 0.4, null, 'test');
       final r = restore(_save(s))!;
       final left = r.enemies.where((e) => e.boss).toList();
       expect(left.map((e) => e.id).toList(), [b.id]);
       expect(left[0].hp, closeTo(b.hp, 1e-6));
-      expect(r.wave.n, 20);
+      expect(r.wave.n, pairedBossWave);
     });
 
     test('upgrades a v3 save by granting the wave max HP it predates', () {

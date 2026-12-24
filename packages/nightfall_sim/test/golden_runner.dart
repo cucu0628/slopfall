@@ -87,7 +87,7 @@ GameState setupScenario(Map<String, Object?> sc) {
 /// draws even when the new item is never picked. Only these test isolates
 /// use the legacy lists, never the game or current-content tests.
 void useTypeScriptPool() {
-  weaponIds.remove('void');
+  weaponIds.removeWhere(const {'void', 'smite'}.contains);
   perkIds.removeWhere(const {'bloodlust', 'precision', 'shatter', 'afterimage'}.contains);
 }
 

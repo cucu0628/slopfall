@@ -258,21 +258,32 @@ void forObstaclesNear(int seed, double x, double y, double r, void Function(Obst
 /// normal ((0, 0) when free) so movers can slide around obstacles.
 (double, double) resolveObstacles(int seed, Pos e, double r) {
   var nx = 0.0, ny = 0.0;
-  forObstaclesNear(seed, e.x, e.y, r, (o) {
-    var dx = e.x - o.x, dy = e.y - o.y;
-    var d = hypot(dx, dy);
-    if (d < 0.001) {
-      dx = 1;
-      dy = 0;
-      d = 1;
+  // every enemy, twice a tick: no closure, and what is near is decided by
+  // where it stood at first
+  final x = e.x, y = e.y;
+  final x0 = ((x - r) / chunkSize).floor(), x1 = ((x + r) / chunkSize).floor();
+  final y0 = ((y - r) / chunkSize).floor(), y1 = ((y + r) / chunkSize).floor();
+  for (var cx = x0; cx <= x1; cx++) {
+    for (var cy = y0; cy <= y1; cy++) {
+      for (final o in getChunk(seed, cx, cy).obstacles) {
+        final near = o.r + r;
+        if (_sq(o.x - x) + _sq(o.y - y) >= near * near) continue;
+        var dx = e.x - o.x, dy = e.y - o.y;
+        var d = hypot(dx, dy);
+        if (d < 0.001) {
+          dx = 1;
+          dy = 0;
+          d = 1;
+        }
+        final push = near - d;
+        if (push <= 0) continue;
+        e.x += (dx / d) * push;
+        e.y += (dy / d) * push;
+        nx += dx / d;
+        ny += dy / d;
+      }
     }
-    final push = o.r + r - d;
-    if (push <= 0) return;
-    e.x += (dx / d) * push;
-    e.y += (dy / d) * push;
-    nx += dx / d;
-    ny += dy / d;
-  });
+  }
   return (nx, ny);
 }
 

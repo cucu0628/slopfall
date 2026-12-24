@@ -88,6 +88,9 @@ class WeaponDef {
   /// Only granted by the secret boss: never offered as a new weapon and takes no slot.
   final bool unique;
 
+  /// Only offered while there is a teammate (co-op).
+  final bool coop;
+
   const WeaponDef({
     required this.id,
     required this.name,
@@ -98,6 +101,7 @@ class WeaponDef {
     required this.levels,
     required this.evos,
     this.unique = false,
+    this.coop = false,
   });
 }
 
@@ -433,6 +437,75 @@ const _defs = <WeaponDef>[
       ),
     ],
   ),
+  WeaponDef(
+    id: 'smite',
+    name: 'Smite',
+    icon: '✝',
+    color: '#ffe9ad',
+    desc: 'Pillars of light strike the enemies closest to the most wounded hero. The first one heals heroes close to it for 1 HP.',
+    base: {'dmg': 15, 'cd': 1.3, 'amount': 1, 'area': 1, 'speed': 0, 'pierce': 999, 'duration': 0.35, 'knock': 60},
+    levels: [
+      {'dmg': 6},
+      {'area': 0.15},
+      {'amount': 1},
+      {'cd': -0.15},
+      {'dmg': 8},
+      {'area': 0.15},
+      {'amount': 1},
+    ],
+    evos: [
+      EvoDef(
+        id: 'judgement',
+        perk: 'might',
+        name: 'Judgement',
+        desc: 'Towering pillars that set everything they strike on fire.',
+        stats: {'dmg': 20, 'area': 0.5},
+      ),
+      EvoDef(
+        id: 'grace',
+        perk: 'regen',
+        name: 'Saving Grace',
+        desc: 'More pillars, and the first one heals heroes for 4 HP from much farther away.',
+        stats: {'amount': 2, 'dmg': 6},
+      ),
+    ],
+  ),
+  // amount = teammates bound at once; the chain is drawn and hits between the
+  // heroes themselves (systems/weapons/tether.dart)
+  WeaponDef(
+    id: 'tether',
+    name: 'Soul Chain',
+    icon: '⚭',
+    color: '#ffc9e8',
+    coop: true,
+    desc: 'A burning chain binds you to the nearest teammate and sears every enemy it touches. Spare chains strengthen the others.',
+    base: {'dmg': 26, 'cd': 0.4, 'amount': 1, 'area': 1, 'speed': 0, 'pierce': 999, 'duration': 0, 'knock': 30},
+    levels: [
+      {'dmg': 9},
+      {'area': 0.2},
+      {'dmg': 11},
+      {'cd': -0.06},
+      {'amount': 1},
+      {'dmg': 14},
+      {'amount': 1},
+    ],
+    evos: [
+      EvoDef(
+        id: 'lifeline',
+        perk: 'communion',
+        name: 'Lifeline',
+        desc: 'Life flows along the chain: everyone it binds heals 1.5 HP per second.',
+        stats: {'dmg': 20, 'area': 0.2},
+      ),
+      EvoDef(
+        id: 'wrath',
+        perk: 'fellowship',
+        name: 'Chain of Wrath',
+        desc: 'A thick chain of fire that slows whatever tries to cross it.',
+        stats: {'dmg': 38, 'area': 0.7},
+      ),
+    ],
+  ),
   // pierce = ricochets; a coin that kills gets a bonus ricochet (systems/weapons/coins.dart)
   WeaponDef(
     id: 'coins',
@@ -457,10 +530,14 @@ const _defs = <WeaponDef>[
 
 final Map<String, WeaponDef> weaponDefs = {for (final d in _defs) d.id: d};
 
-/// Weapons that level-ups may offer as new; unique ones are excluded.
+/// Weapons that level-ups may offer as new in every run; unique and co-op ones are excluded.
 final List<String> weaponIds = [
   for (final d in _defs)
-    if (!d.unique) d.id,
+    if (!d.unique && !d.coop) d.id,
+];
+final List<String> coopWeaponIds = [
+  for (final d in _defs)
+    if (d.coop) d.id,
 ];
 final List<String> uniqueWeaponIds = [
   for (final d in _defs)
@@ -526,13 +603,19 @@ const _labels = {
   'pierce': 'pierce', 'duration': 's duration', 'knock': 'knockback',
 };
 
-String levelDesc(WeaponDef def, int level) {
-  if (level <= 1) return def.desc;
-  final d = def.levels[level - 2];
+String levelDesc(WeaponDef def, int level) => level <= 1 ? def.desc : levelsDesc(def, level - 1, level);
+
+/// What going from level [from] to level [to] adds up to.
+String levelsDesc(WeaponDef def, int from, int to) {
+  if (from < 1) return def.desc;
   final parts = <String>[];
   for (final k in statKeys) {
-    final v = d[k];
-    if (v == null || v == 0) continue;
+    var v = 0.0;
+    for (final d in def.levels.getRange(from - 1, to - 1)) {
+      v += d[k] ?? 0;
+    }
+    v = jsRound(v * 100) / 100; // summed fractions
+    if (v == 0) continue;
     if (k == 'area') {
       parts.add('+${roundInt(v * 100)}% area');
     } else if (k == 'cd') {

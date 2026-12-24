@@ -1,4 +1,4 @@
-// Area effects: slashes, novas, meteors, arrow rain, mortar blasts.
+// Area effects: slashes, novas, meteors, arrow rain, mortar blasts, pillars of light.
 
 import 'dart:math' as math;
 
@@ -6,6 +6,8 @@ import '../../combat.dart';
 import '../../js.dart';
 import '../../spatial.dart';
 import '../../types.dart';
+import '../abilities.dart';
+import 'smite.dart';
 import 'void_orb.dart';
 
 const double meteorBurnTime = 4;
@@ -25,6 +27,8 @@ void updateZones(GameState s, double dt) {
     if (z.kind == 'vortex' || z.kind == 'singularity') {
       if (z.life < 1e-8) z.dead = true;
       updateVortex(s, owner, z, dt);
+    } else if (z.kind == 'hallow') {
+      updateHallow(s, owner, z, dt);
     } else if (z.kind == 'nova' || z.kind == 'nova2' || z.kind == 'nova3') {
       final prog = 1 - math.max(0, z.life) / z.maxLife;
       final cur = z.r0 + (z.r - z.r0) * prog;
@@ -42,6 +46,7 @@ void updateZones(GameState s, double dt) {
         if (z.burn > 0) ignite(e, owner.id, z.burn, meteorBurnTime);
         if (z.slow > 0) slowEnemy(e, z.slow, 1.5);
       });
+      if (z.heal > 0) blessHeroes(s, z);
       if (z.kind == 'boom') {
         s.events.add(ExplodeEvent(z.x, z.y, z.r, '#ffb347'));
       } else if (z.kind == 'meteor') {

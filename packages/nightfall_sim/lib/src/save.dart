@@ -8,16 +8,17 @@
 
 import 'content/characters.dart';
 import 'js.dart';
+import 'systems/bosses/index.dart';
 import 'systems/leveling.dart';
 import 'systems/secret.dart';
 import 'systems/waves.dart';
 import 'types.dart';
 
 /// Bump when GameState changes shape so old saves are ignored instead of breaking.
-const int saveVersion = 6;
+const int saveVersion = 8;
 
 /// Older versions restore() can still upgrade.
-const List<int> _upgradable = [3, 4, 5];
+const List<int> _upgradable = [3, 4, 5, 6, 7];
 
 /// A save file: `{v, savedAt, state}`. [savedAt] is wall clock ms, for display only.
 Map<String, Object?> snapshot(GameState s, int savedAt) {
@@ -61,6 +62,12 @@ GameState? restore(Object? save) {
     final secret = rollSecret(s.mapSeed);
     s.secret = secret.wave > s.wave.n ? secret : SecretState(wave: 0, reward: secret.reward);
   }
+  if (v < 7) {
+    // v6 and older predate chest tiers: a boss chest held three things
+    for (final k in s.pickups) {
+      if (k.kind == 'chest' && k.big) k.tier = 2;
+    }
+  }
   for (final p in s.players) {
     if (v == 3) {
       // v3 predates wave max HP: grant what the hero would have earned so far
@@ -76,6 +83,7 @@ GameState? restore(Object? save) {
     p.slowT = 0;
     p.invuln = 2; // a moment to get your bearings
   }
+  s.enemies.forEach(resumeBoss);
   s.events = [];
   s.wave.spawnAcc = 6;
   return s;

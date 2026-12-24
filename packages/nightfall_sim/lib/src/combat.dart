@@ -5,6 +5,9 @@ import 'content/enemies.dart';
 import 'entities.dart';
 import 'js.dart';
 import 'rng.dart';
+import 'systems/bosses/index.dart';
+import 'systems/chests.dart';
+import 'systems/coop.dart';
 import 'types.dart';
 
 EnemyScale waveScale(int n) {
@@ -12,8 +15,8 @@ EnemyScale waveScale(int n) {
   // After wave 20 enemies grow exponentially so a maxed build can't idle forever.
   final late = math.max(0, n - 20);
   return EnemyScale(
-    hp: (1 + 0.15 * w + 0.012 * w * w) * math.pow(1.07, late).toDouble(),
-    dmg: (1 + 0.05 * w + 0.0025 * w * w) * math.pow(1.03, late).toDouble(),
+    hp: (1 + 0.15 * w + 0.012 * w * w) * powInt(1.07, late),
+    dmg: (1 + 0.05 * w + 0.0025 * w * w) * powInt(1.03, late),
     speed: math.min(1.35, 1 + 0.007 * w),
   );
 }
@@ -36,7 +39,22 @@ double playerDmgMult(Player p) {
 }
 
 void healPlayer(GameState s, Player p, double v) {
-  if (p.dead || p.hp >= p.stats.maxHp) return;
+  if (p.dead) return;
+  shareHealing(s, p, v);
+  _mend(s, p, v);
+}
+
+/// Communion: teammates nearby get a part of what heals [p]. What they get
+/// this way they do not pass on.
+void shareHealing(GameState s, Player p, double v) {
+  if (p.stats.communion <= 0) return;
+  for (final q in matesNear(s, p)) {
+    _mend(s, q, v * p.stats.communion);
+  }
+}
+
+void _mend(GameState s, Player p, double v) {
+  if (p.hp >= p.stats.maxHp) return;
   final before = p.hp;
   p.hp = math.min(p.stats.maxHp, p.hp + v);
   if (v >= 5) s.events.add(HealEvent(p.id, roundInt(p.hp - before)));
@@ -89,17 +107,23 @@ bool damageEnemy(
   double knock = 0,
   bool dot = false,
 ]) {
-  if (e.dead || e.intangible) return false;
+  if (e.dead || e.intangible || e.ward > 0) return false;
   var dmg = base;
   var crit = false;
   if (owner != null) {
     dmg *= playerDmgMult(owner);
+    if (owner.stats.fellowship > 0) dmg *= 1 + owner.stats.fellowship * countMatesNear(s, owner);
     if (e.burnT > 0 || (e.slowT > 0 && e.slowAmt > 0)) dmg *= 1 + owner.stats.shatter;
     if (!dot && rand(s) < owner.stats.crit) {
       dmg *= owner.stats.critDamage;
       crit = true;
     }
   }
+  if (e.exposed > 0) dmg *= exposedMul;
+  // a boss cannot be pushed past the end of its phase by one big hit
+  final floor = bossFloor(e);
+  final broken = floor > 0 && e.hp > floor && e.hp - dmg <= floor;
+  if (broken) dmg = e.hp - floor;
   final dealt = math.min(dmg, e.hp);
   e.hp -= dmg;
   if (e.flash <= 0) e.flash = 0.12;
@@ -137,7 +161,13 @@ bool damageEnemy(
     killEnemy(s, e, owner);
     return true;
   }
+  if (broken) breakPhase(s, e);
   return false;
+}
+
+void _dropChest(GameState s, Enemy e, {required bool boss}) {
+  final chest = addPickup(s, 'chest', e.x, e.y, 0, boss);
+  chest.tier = rollChestTier(s, chest.id, boss: boss);
 }
 
 void killEnemy(GameState s, Enemy e, Player? owner) {
@@ -161,11 +191,12 @@ void killEnemy(GameState s, Enemy e, Player? owner) {
 
   addPickup(s, 'xp', e.x, e.y, e.xp);
   if (e.boss) {
+    bossDefeated(s, e);
     // the secret boss drops his treasure (unique weapon or perk) instead of a chest
-    addPickup(s, e.type == 'goldfang' ? 'relic' : 'chest', e.x, e.y, 0, true);
+    e.type == 'goldfang' ? addPickup(s, 'relic', e.x, e.y, 0, true) : _dropChest(s, e, boss: true);
     addPickup(s, 'heal', e.x + 30, e.y, 0);
   } else if (e.chest) {
-    addPickup(s, 'chest', e.x, e.y, 0);
+    _dropChest(s, e, boss: false);
   } else if (!e.elite) {
     final r = rand(s);
     if (r < 0.006) {
@@ -188,7 +219,7 @@ void killEnemy(GameState s, Enemy e, Player? owner) {
 }
 
 void hurtPlayer(GameState s, Player p, double raw) {
-  if (p.dead || s.cfg.godMode) return;
+  if (p.dead || s.cfg.godMode || isSheltered(s, p)) return;
   if (p.dashT > 0) {
     // dashing through an attack: no damage, just feedback
     s.events.add(DodgeEvent(p.id));
@@ -197,6 +228,7 @@ void hurtPlayer(GameState s, Player p, double raw) {
   if (p.invuln > 0) return;
   var dmg = math.max(1.0, raw - p.stats.armor) * (1 - p.stats.dr);
   if (isRaging(p)) dmg *= 1.25;
+  dmg *= 1 - guardOf(s, p);
   p.hp -= dmg;
   p.invuln = 0.45;
   p.hurtT = 0.25;

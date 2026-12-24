@@ -4,6 +4,8 @@ import '../combat.dart';
 import '../js.dart';
 import '../rng.dart';
 import '../types.dart';
+import 'chests.dart';
+import 'coop.dart';
 import 'leveling.dart';
 import 'secret.dart';
 
@@ -15,9 +17,12 @@ void _collect(GameState s, Pickup pk, Player p) {
   switch (pk.kind) {
     case 'xp':
     case 'coin':
-      addXp(s, p, p.stats.gemDouble > 0 && rand(s) < p.stats.gemDouble ? pk.value * 2 : pk.value);
+      final value = p.stats.gemDouble > 0 && rand(s) < p.stats.gemDouble ? pk.value * 2 : pk.value;
+      s.cfg.coop ? shareXp(s, value) : addXp(s, p, value);
     case 'relic':
-      grantSecretReward(s, p);
+      for (final q in _finders(s, p)) {
+        grantSecretReward(s, q);
+      }
     case 'heal':
       healPlayer(s, p, 35);
     case 'magnet':
@@ -41,9 +46,14 @@ void _collect(GameState s, Pickup pk, Player p) {
       s.events.add(ExplodeEvent(p.x, p.y, 700, '#ffffff'));
       s.events.add(const ShakeEvent(16));
     case 'chest':
-      openChest(s, p, pk.big);
+      for (final q in _finders(s, p)) {
+        openChest(s, q, pk.tier);
+      }
   }
 }
+
+/// Who gets what is in a chest: the whole team in co-op, each with their own loot.
+List<Player> _finders(GameState s, Player p) => s.cfg.coop ? livingPlayers(s) : [p];
 
 Player? _player(GameState s, String id) {
   for (final p in s.players) {

@@ -24,7 +24,13 @@ The Frost Ring rework (Snowman update) changed gameplay on purpose: the
 scenarios it affects (`ranger`, `coop`, `boss10`–`boss30`, `abszero`, `coins`)
 were removed from the fixture; the rest still match the TypeScript game.
 
-The Turret rework changes four runs. The original inputs and recordings are
-preserved. The VM test checks the original samples until deployment, then
-the VM, JS and Wasm runs check the final Dart fingerprints in
-`test/fixtures/turret_final.dart`. The Prism run acquires Turret mid-run.
+The Turret rework changes the `engineer` run. The original inputs and
+recordings are preserved. The VM test checks the original samples until
+deployment, then the VM, JS and Wasm runs check the final Dart fingerprint in
+`test/fixtures/turret_final.dart`.
+
+The boss rework (phases, move decks) changes every run that reaches the Slime
+King. They are handled the same way: original samples up to the start of the
+boss wave, then the final Dart fingerprint in `test/fixtures/boss_final.dart`.
+Record that file again after another deliberate change to him, with
+`dart run tool/ts_golden/record_boss.dart && dart format test` from `packages/nightfall_sim`.

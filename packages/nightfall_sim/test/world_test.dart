@@ -40,7 +40,7 @@ void main() {
       final idle = createGame(12, [const PlayerSetup('p1', 'knight')]);
       final meteors = <int>{};
       for (var i = 0; i < 60 * 14; i++) {
-        step(idle, {'p1': idleCmd(choose: idle.players[0].choices != null ? 0 : -1)});
+        step(idle, {'p1': idleCmd(choose: idle.players[0].deciding ? 0 : -1)});
         for (final h in idle.hazards) {
           if (h.kind == 'skyfall') meteors.add(h.id);
         }
@@ -55,7 +55,7 @@ void main() {
     });
 
     test('does not drop meteors on a player who keeps dodging inside a small area', () {
-      InputCmd cmd(GameState s, double mx, double my) => idleCmd(mx: mx, my: my, choose: s.players[0].choices != null ? 0 : -1);
+      InputCmd cmd(GameState s, double mx, double my) => idleCmd(mx: mx, my: my, choose: s.players[0].deciding ? 0 : -1);
       // strafing left-right, 1 s each way: never more than ~150 px from where it started
       final strafe = createGame(13, [const PlayerSetup('p1', 'knight')], godMode: true);
       for (var i = 0; i < 60 * 20; i++) {
@@ -75,7 +75,7 @@ void main() {
       final meteors = <int>{};
       for (var i = 0; i < 60 * 24; i++) {
         final tap = i % 120 < 12; // moves 0.2 s out of every 2 s
-        step(s, {'p1': idleCmd(mx: tap ? (i % 240 < 120 ? 1 : -1) : 0, choose: s.players[0].choices != null ? 0 : -1)});
+        step(s, {'p1': idleCmd(mx: tap ? (i % 240 < 120 ? 1 : -1) : 0, choose: s.players[0].deciding ? 0 : -1)});
         for (final h in s.hazards) {
           if (h.kind == 'skyfall') meteors.add(h.id);
         }

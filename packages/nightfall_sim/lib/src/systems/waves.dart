@@ -7,10 +7,15 @@ import '../fdlibm.dart';
 import '../rng.dart';
 import '../types.dart';
 import 'bosses/index.dart';
+import 'coop.dart';
 import 'leveling.dart';
 
 const int enemyCap = 500;
 const int bossEvery = 5;
+
+/// From here on bosses come in pairs: every one of them has been met alone by
+/// then (a wave later if Goldfang took the place of one).
+final int pairedBossWave = (bossOrder.length + 1) * bossEvery;
 
 /// Every this many cleared waves each hero gains vigorHp max HP, so late waves don't one-shot builds without HP perks.
 const int vigorEvery = 5;
@@ -37,14 +42,16 @@ void startWave(GameState s, int n) {
   w.bossWave = n % bossEvery == 0;
   w.eliteSpawned = false;
   s.events.add(WaveEvent(n, w.bossWave));
+  if (s.cfg.coop) reviveFallen(s); // before the vigor, so they get their share
   _grantVigor(s, n);
   if (!w.bossWave) return;
 
   final alive = s.players.where((p) => !p.dead).toList();
   if (alive.isEmpty) return;
-  final k = n ~/ bossEvery - 1;
+  // Goldfang only delays the boss whose wave he took
+  final k = n ~/ bossEvery - 1 - (s.secret.wave > 0 && s.secret.wave < n ? 1 : 0);
   var ids = [bossOrder[k % bossOrder.length]];
-  if (n >= 20) ids.add(bossOrder[(k + 1) % bossOrder.length]);
+  if (k >= bossOrder.length) ids.add(bossOrder[(k + 1) % bossOrder.length]);
   if (n == s.secret.wave) ids = ['goldfang']; // the secret boss comes alone
   final sc = waveScale(n);
   final hpMul = sc.hp * bossHpFactor(n) * (ids.length > 1 ? 0.75 : 1) * alive.length;
@@ -79,7 +86,7 @@ void updateWaves(GameState s, double dt) {
   final alive = s.players.where((p) => !p.dead).toList();
   if (alive.isEmpty) return;
   final sc = waveScale(w.n);
-  final rate = (1.8 + 0.8 * w.n + 0.035 * w.n * w.n) * (w.bossWave ? 0.35 : 1) * (0.6 + 0.4 * alive.length);
+  final rate = (1.8 + 0.8 * w.n + 0.035 * w.n * w.n) * (w.bossWave ? 0.35 : 1) * teamSpawnRate(alive.length);
   w.spawnAcc += rate * dt;
 
   final types = waveEnemyIds.where((id) => enemyDefs[id]!.unlock <= w.n).toList();

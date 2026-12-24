@@ -86,3 +86,13 @@ Map<String, Object?> jmap(Object? v) => v is Map ? v.cast<String, Object?>() : <
 List<Object?> jlist(Object? v) => v is List ? v : const [];
 
 List<double> jnums(Object? v) => [for (final x in jlist(v)) jnum(x)];
+
+/// [base] to a whole power >= 0. Unlike `math.pow`, which asks the system's C
+/// library, the same on every machine.
+double powInt(double base, int n) {
+  var r = 1.0;
+  for (var i = 0; i < n; i++) {
+    r *= base;
+  }
+  return r;
+}

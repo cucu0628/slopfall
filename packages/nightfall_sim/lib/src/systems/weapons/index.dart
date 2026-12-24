@@ -13,7 +13,9 @@ import 'frost.dart';
 import 'lightning.dart';
 import 'nova.dart';
 import 'orbs.dart';
+import 'smite.dart';
 import 'sword.dart';
+import 'tether.dart';
 import 'turret.dart';
 import 'void_orb.dart';
 
@@ -21,6 +23,7 @@ export 'frost.dart' show frostBurstRadius, frostChill, frostFreeze, frostShatter
 export 'minions.dart' show updateMinions;
 export 'projectiles.dart' show updateProjectiles;
 export 'shared.dart' show chainLightning;
+export 'tether.dart' show tetheredMates;
 export 'turret.dart' show placeTurret, turretShotInterval, updateTurrets;
 export 'zones.dart' show updateZones;
 
@@ -40,6 +43,8 @@ const Map<String, WeaponUpdate> _weaponUpdates = {
   'frost': fireFrost,
   'coins': fireCoins,
   'void': fireVoidOrb,
+  'smite': fireSmite,
+  'tether': updateTether,
 };
 
 void updateWeapons(GameState s, Player p, double dt) {

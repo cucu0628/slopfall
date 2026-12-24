@@ -63,8 +63,7 @@ void main() {
       s.enemies = [];
       startWave(s, 25);
       final later = s.enemies.where((e) => e.boss).map((e) => e.type).toList();
-      expect(later, hasLength(2));
-      expect(later, isNot(contains('goldfang')));
+      expect(later, ['golem']); // the boss he stood in for comes next
     });
 
     test('escapes with his treasure if he is not caught in time', () {

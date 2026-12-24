@@ -8,6 +8,7 @@ import '../js.dart';
 import '../rng.dart';
 import '../spatial.dart';
 import '../types.dart';
+import 'coop.dart';
 import 'weapons/turret.dart';
 
 /// Ability upgrades: +25% effect per level.
@@ -48,6 +49,57 @@ void updateAbility(GameState s, Player p, InputCmd cmd, double dt) {
     case 'snowman':
       p.abilityT = abilityDuration(p);
       _blizzardPulse(s, p);
+    case 'priest':
+      _hallow(s, p);
+  }
+}
+
+/// Priest passive: healing per second for the Priest and teammates nearby.
+const double prayerHeal = 0.8;
+
+void pray(GameState s, Player p, double dt) {
+  healPlayer(s, p, prayerHeal * dt);
+  for (final q in matesNear(s, p)) {
+    healPlayer(s, q, prayerHeal * dt);
+  }
+}
+
+/// Hallowed Ground heals and burns every [hallowPulse] seconds.
+const double hallowPulse = 0.5;
+
+/// Share of max HP per pulse.
+const double hallowHeal = 0.015;
+
+/// How many times longer the ability recovers after raising a teammate.
+const double raiseCooldown = 2;
+
+void _hallow(GameState s, Player p) {
+  addZone(
+    s,
+    owner: p.id,
+    src: 'ability',
+    kind: 'hallow',
+    x: p.x,
+    y: p.y,
+    r: 190 * p.stats.area * (1 + 0.08 * (p.abilityLevel - 1)),
+    life: abilityDuration(p),
+    dmg: 9 * abilityPower(s, p),
+    heal: hallowHeal,
+  );
+  if (s.cfg.coop && raiseFallen(s, p)) p.abilityCd *= raiseCooldown;
+}
+
+/// Called every tick by updateZones, after the zone has aged.
+void updateHallow(GameState s, Player owner, Zone z, double dt) {
+  final pulse = !z.fired || ((z.life + dt) / hallowPulse).ceil() != (z.life / hallowPulse).ceil();
+  if (!pulse) return;
+  z.fired = true;
+  forEnemiesInCircle(z.x, z.y, z.r, (e) {
+    damageEnemy(s, e, z.dmg, owner, z.src);
+    slowEnemy(e, 0.35, hallowPulse + 0.3);
+  });
+  for (final q in s.players) {
+    if (!q.dead && hypot(q.x - z.x, q.y - z.y) < z.r) healPlayer(s, q, q.stats.maxHp * z.heal);
   }
 }
 

@@ -23,6 +23,26 @@ void main() {
       expect(bosses[10], ['Necro Lord']);
     });
 
+    test('bosses come in pairs only after each was met alone', () {
+      for (final secret in [0, 20]) {
+        final s = createGame(5, [const PlayerSetup('p1', 'knight')], godMode: true);
+        s.secret = SecretState(wave: secret, reward: 'perk');
+        final met = <String>{};
+        var n = 0;
+        while (true) {
+          n += bossEvery;
+          s.enemies = [];
+          startWave(s, n);
+          final ids = [for (final e in s.enemies) e.type];
+          if (ids.length == 2) break;
+          expect(ids, hasLength(1));
+          met.addAll(ids);
+        }
+        expect(met, containsAll(bossOrder));
+        expect(n, pairedBossWave + (secret > 0 ? bossEvery : 0));
+      }
+    });
+
     test('shaman heals on a boss do not stack', () {
       final s = createGame(6, [const PlayerSetup('p1', 'knight')], godMode: true);
       startWave(s, 15);

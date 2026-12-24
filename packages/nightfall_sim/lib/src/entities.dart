@@ -122,6 +122,7 @@ Zone addZone(
   double arc = 0,
   List<double>? pts,
   double burn = 0,
+  double heal = 0,
 }) {
   final z = Zone(
     id: nextId(s),
@@ -141,6 +142,7 @@ Zone addZone(
     arc: arc,
     pts: pts,
     burn: burn,
+    heal: heal,
   );
   s.zones.add(z);
   return z;
