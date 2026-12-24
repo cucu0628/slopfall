@@ -1,0 +1,11 @@
+The sound effects are layered by tool/sounds/build.py from recordings released
+under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), all from
+https://opengameart.org/content/...
+
+rubberduck       80-cc0-rpg-sfx, 80-cc0-creature-sfx, 100-cc0-metal-and-wood-sfx, 100-cc0-sfx-2
+StarNinjas       20-sword-sound-effects-attacks-and-clashes
+Vehicle          fantasy-weapons-and-apparel-sfx-library
+congusbongus     bones-rattle
+trazzz123        cc0-deep-monster-roar
+Eldritch Grim    ripping-into-meat
+Joth             chunky-explosion
