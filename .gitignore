@@ -3,3 +3,7 @@
 build/
 *.iml
 .idea/
+
+# Leftovers of the old TypeScript version
+/node_modules/
+/dist/
