@@ -1,5 +1,7 @@
-// Co-op entrance: the player's name, hosting a lobby online or on the local
-// network, and joining: a lobby found nearby, a room code or an address.
+// Co-op entrance: the player's name, and the two ways in, each on a plate of
+// its own: create a game (online or on the local network) or join one (by room
+// code, by address, or picked from those found nearby). What goes wrong is
+// said on the plate it happened on.
 
 import 'dart:async';
 
@@ -44,8 +46,12 @@ class _CoopScreenState extends State<CoopScreen> {
   late final _address = TextEditingController(text: widget.address);
   late final StreamSubscription<List<FoundLobby>> _finder;
   List<FoundLobby> _found = const [];
-  late String? _error = widget.message;
-  String? _busy; // what is under way
+  late String? _message = widget.message;
+  String? _error;
+  bool _errorInJoin = false; // which plate the error belongs to
+  String? _busy; // the control at work: a key below or a found lobby's address
+
+  static const _online = 'online', _local = 'local', _typed = 'typed';
 
   @override
   void initState() {
@@ -61,11 +67,11 @@ class _CoopScreenState extends State<CoopScreen> {
     super.dispose();
   }
 
-  Future<void> _try(String what, Future<void> Function() act) async {
+  Future<void> _try(String what, bool join, Future<void> Function() act) async {
     if (_busy != null) return;
     setState(() {
       _busy = what;
-      _error = null;
+      _error = _message = null;
     });
     String? error;
     try {
@@ -79,139 +85,186 @@ class _CoopScreenState extends State<CoopScreen> {
     setState(() {
       _busy = null;
       _error = error;
+      _errorInJoin = join;
     });
   }
 
-  void _host(CoopNetwork network) => _try('Opening the lobby...', () => widget.onHost(network, cleanName(_name.text)));
+  void _create(String what, CoopNetwork network) => _try(what, false, () => widget.onHost(network, cleanName(_name.text)));
 
-  void _join(CoopNetwork network, String address) => _try('Joining...', () => widget.onJoin(network, address, cleanName(_name.text)));
+  void _join(String what, CoopNetwork network, String address) => _try(what, true, () => widget.onJoin(network, address, cleanName(_name.text)));
 
-  /// A room code or an address: they never look alike.
+  /// A room code or an address: only an address has dots or colons, so a
+  /// mistyped code is answered as a code.
   void _joinTyped(String text) {
     final t = text.trim();
     if (t.isEmpty) return;
     final code = widget.online.available ? parseCode(t) : null;
-    _join(code != null || !widget.network.available ? widget.online : widget.network, code ?? t);
+    final asCode = !widget.network.available || (widget.online.available && !t.contains(RegExp('[.:]')));
+    _join(_typed, asCode ? widget.online : widget.network, code ?? t);
   }
 
   @override
   Widget build(BuildContext context) {
     final compact = Nf.compact(context);
-    final w = (MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - Nf.s4 * 2).clamp(0.0, 720.0);
+    final w = (MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - Nf.s4 * 2).clamp(0.0, 760.0);
     final wide = w >= 560;
-    final hint = Nf.ui(size: Nf.fsSm, color: Nf.muted, height: 1.35);
-    final gap = SizedBox(height: compact ? Nf.s2 : Nf.s3);
+    final hint = Nf.ui(size: Nf.fsSm, color: Nf.muted, height: 1.3);
+    final gap = compact ? Nf.s2 : Nf.s4;
     final ready = _busy == null;
     final online = widget.online.available, local = widget.network.available;
 
-    final host = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const NfLabel('Your name'),
-        const SizedBox(height: Nf.s2),
-        IronField(controller: _name, hint: 'Player', maxLength: maxNameLength),
-        SizedBox(height: compact ? Nf.s3 : Nf.s5),
-        const NfLabel('Host'),
-        const SizedBox(height: Nf.s1),
-        Text('The game runs on your device. Up to three friends can join.', style: hint),
-        gap,
-        if (online) NfButton('Host online', kind: BtnKind.primary, expand: true, onPressed: ready ? () => _host(widget.online) : null),
-        if (online && local) const SizedBox(height: Nf.s2),
-        if (local) NfButton('Host on this network', kind: online ? BtnKind.normal : BtnKind.primary, expand: true, onPressed: ready ? () => _host(widget.network) : null),
-      ],
+    List<Widget> alert({required bool join}) => [
+      if (_error != null && _errorInJoin == join) ...[const SizedBox(height: Nf.s2), _Alert(_error!)],
+    ];
+    Widget plate(String title, List<Widget> children) => Panel(
+      rivets: !compact,
+      padding: compact ? const EdgeInsets.symmetric(horizontal: Nf.s3, vertical: Nf.s2) : const EdgeInsets.all(Nf.s5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Nf.display(size: compact ? Nf.fsLg : Nf.fsXl).copyWith(height: 1.2)),
+          ...children,
+        ],
+      ),
     );
-    final join = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const NfLabel('Join'),
-        const SizedBox(height: Nf.s1),
-        if (!local)
-          const SizedBox.shrink()
-        else if (_found.isEmpty)
+
+    Widget createButton(String key, String label, String sub, CoopNetwork network, {required bool primary}) => NfButton(
+      _busy == key ? 'Creating...' : label,
+      kind: primary ? BtnKind.primary : BtnKind.normal,
+      expand: true,
+      sub: Text(sub, textAlign: TextAlign.center, style: Nf.ui(size: Nf.fsSm, color: primary ? Nf.text : Nf.muted, height: 1.2)),
+      onPressed: ready ? () => _create(key, network) : null,
+    );
+    final create = plate('Create a game', [
+      if (!compact) Text('Up to three friends can join. It runs on your device.', style: hint),
+      SizedBox(height: gap),
+      if (online) createButton(_online, 'Create online', 'You get a room code to send to your friends', widget.online, primary: true),
+      if (online && local) const SizedBox(height: Nf.s2),
+      if (local) createButton(_local, 'Create on this network', 'For friends on the same Wi-Fi, no code needed', widget.network, primary: !online),
+      ...alert(join: false),
+    ]);
+
+    final join = plate('Join a game', [
+      Text(online ? 'Type in the room code${local ? ' or address' : ''} the host gave you.' : 'Type in the address the host gave you.', style: hint),
+      const SizedBox(height: Nf.s2),
+      Row(
+        children: [
+          Expanded(
+            child: IronField(
+              controller: _address,
+              label: online ? (local ? 'Room code or address' : 'Room code') : 'Address',
+              hint: online ? 'For example K7MPX' : 'For example 192.168.1.20',
+              address: true,
+              onSubmitted: _joinTyped,
+            ),
+          ),
+          const SizedBox(width: Nf.s2),
+          // burns once there is something to join
+          ValueListenableBuilder(
+            valueListenable: _address,
+            builder: (context, value, _) {
+              final typed = value.text.trim().isNotEmpty;
+              return NfButton(
+                _busy == _typed ? 'Joining...' : 'Join',
+                kind: typed ? BtnKind.primary : BtnKind.normal,
+                onPressed: ready && typed ? () => _joinTyped(_address.text) : null,
+              );
+            },
+          ),
+        ],
+      ),
+      ...alert(join: true),
+      if (local) ...[
+        SizedBox(height: gap),
+        const NfLabel('Games on your network'),
+        if (_found.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: Nf.s2),
-            child: Text('Looking for games on your network...', style: hint),
+            padding: const EdgeInsets.only(top: Nf.s1),
+            child: Text('None yet. They appear here by themselves.', style: hint),
           )
         else
           for (final f in _found)
             Padding(
               padding: const EdgeInsets.only(top: Nf.s2),
-              child: _FoundRow(f, onJoin: ready && f.info.build == buildId ? () => _join(widget.network, f.address) : null),
+              child: _FoundRow(f, joining: _busy == f.address, onJoin: ready && f.info.build == buildId && f.info.players < f.info.max ? () => _join(f.address, widget.network, f.address) : null),
             ),
-        if (local) SizedBox(height: compact ? Nf.s2 : Nf.s5),
-        Text(
-          !local ? 'Type in the room code shown in the host\'s lobby.' : 'Or type in the ${online ? 'room code or address' : 'address'} shown in the host\'s lobby.',
-          style: hint,
-        ),
-        gap,
-        Row(
-          children: [
-            Expanded(
-              child: IronField(controller: _address, hint: online ? 'K7MPX' : '192.168.1.20', address: true, onSubmitted: _joinTyped),
-            ),
-            const SizedBox(width: Nf.s2),
-            NfButton('Join', onPressed: ready ? () => _joinTyped(_address.text) : null),
-          ],
-        ),
       ],
-    );
-    final back = NfButton('Back', size: compact ? BtnSize.sm : BtnSize.md, onPressed: widget.onBack);
-    final panel = Panel(
+    ]);
+
+    final name = Panel(
       width: w,
-      rivets: !compact,
-      padding: EdgeInsets.all(compact ? Nf.s3 : Nf.s5),
+      padding: EdgeInsets.symmetric(horizontal: compact ? Nf.s3 : Nf.s5, vertical: compact ? Nf.s1 : Nf.s3),
+      child: Row(
+        children: [
+          const NfLabel('Your name'),
+          const SizedBox(width: Nf.s3),
+          Expanded(child: IronField(controller: _name, label: 'Your name', hint: 'Player', maxLength: maxNameLength)),
+          if (wide) ...[const SizedBox(width: Nf.s3), Text('This is what your team sees.', style: hint)],
+        ],
+      ),
+    );
+    final ways = SizedBox(
+      width: w,
       child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: host),
-                Container(width: 1, height: compact ? 190 : 260, margin: EdgeInsets.symmetric(horizontal: compact ? Nf.s4 : Nf.s5), color: Nf.line),
-                Expanded(child: join),
-              ],
+          ? IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: create),
+                  SizedBox(width: gap),
+                  Expanded(child: join),
+                ],
+              ),
             )
           : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                host,
-                const SizedBox(height: Nf.s5),
-                join,
-              ],
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [create, SizedBox(height: gap), join],
             ),
     );
-    final status = Text(
-      _error ?? _busy ?? '',
-      textAlign: TextAlign.center,
-      style: Nf.ui(size: Nf.fsSm, color: _error != null ? Nf.red : Nf.muted, weight: FontWeight.w600),
-    );
+    final back = NfButton('Back', size: compact ? BtnSize.sm : BtnSize.md, onPressed: widget.onBack);
     return ScreenLayer(
-      gap: compact ? Nf.s2 : Nf.s4,
-      children: compact
-          ? [
-              SizedBox(
-                width: w,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const ScreenTitle('Co-op'),
-                    Align(alignment: Alignment.centerLeft, child: back),
-                  ],
-                ),
-              ),
-              panel,
-              status,
-            ]
-          : [const ScreenTitle('Co-op'), panel, status, back],
+      gap: gap,
+      children: [
+        if (compact)
+          SizedBox(
+            width: w,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const ScreenTitle('Co-op'),
+                Align(alignment: Alignment.centerLeft, child: back),
+              ],
+            ),
+          )
+        else
+          const ScreenTitle('Co-op'),
+        if (_message case final message?) _Alert(message),
+        name,
+        ways,
+        if (!compact) back,
+      ],
     );
   }
+}
+
+/// What went wrong, read out by screen readers as it appears.
+class _Alert extends StatelessWidget {
+  final String text;
+  const _Alert(this.text);
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(text, style: Nf.ui(size: Nf.fsSm, color: Nf.red, weight: FontWeight.w600, height: 1.3)),
+  );
 }
 
 /// A lobby on the network: whose it is, how full, and Join.
 class _FoundRow extends StatelessWidget {
   final FoundLobby lobby;
+  final bool joining;
   final VoidCallback? onJoin;
-  const _FoundRow(this.lobby, {required this.onJoin});
+  const _FoundRow(this.lobby, {required this.joining, required this.onJoin});
 
   @override
   Widget build(BuildContext context) {
@@ -225,7 +278,7 @@ class _FoundRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(cleanName(i.host), overflow: TextOverflow.ellipsis, style: Nf.ui(weight: FontWeight.w700)),
+                Text(cleanName(i.host), maxLines: 1, overflow: TextOverflow.ellipsis, style: Nf.ui(weight: FontWeight.w700)),
                 Text(
                   i.build == buildId ? '${i.players} of ${i.max} players' : 'Another version of the game',
                   style: Nf.ui(size: Nf.fsSm, color: Nf.muted),
@@ -233,7 +286,7 @@ class _FoundRow extends StatelessWidget {
               ],
             ),
           ),
-          NfButton('Join', size: BtnSize.sm, kind: BtnKind.primary, onPressed: onJoin),
+          NfButton(joining ? 'Joining...' : 'Join', size: BtnSize.sm, kind: BtnKind.primary, onPressed: onJoin),
         ],
       ),
     );
@@ -244,10 +297,13 @@ class _FoundRow extends StatelessWidget {
 class IronField extends StatefulWidget {
   final TextEditingController controller;
   final String hint;
+
+  /// For screen readers.
+  final String? label;
   final int maxLength;
   final bool address;
   final ValueChanged<String>? onSubmitted;
-  const IronField({super.key, required this.controller, required this.hint, this.maxLength = 60, this.address = false, this.onSubmitted});
+  const IronField({super.key, required this.controller, required this.hint, this.label, this.maxLength = 60, this.address = false, this.onSubmitted});
 
   @override
   State<IronField> createState() => _IronFieldState();
@@ -277,18 +333,21 @@ class _IronFieldState extends State<IronField> {
       color: Nf.well,
       shape: Nf.chamfer(Nf.rMd, color: _focus.hasFocus ? Nf.ember : Nf.line, width: _focus.hasFocus ? 1.5 : 1),
     ),
-    child: TextField(
-      controller: widget.controller,
-      focusNode: _focus,
-      style: Nf.ui(),
-      autocorrect: false,
-      enableSuggestions: false,
-      keyboardType: widget.address ? TextInputType.url : TextInputType.name,
-      inputFormatters: [LengthLimitingTextInputFormatter(widget.maxLength)],
-      onSubmitted: widget.onSubmitted,
-      decoration: InputDecoration.collapsed(
-        hintText: widget.hint,
-        hintStyle: Nf.ui(color: Nf.faint),
+    child: Semantics(
+      label: widget.label,
+      child: TextField(
+        controller: widget.controller,
+        focusNode: _focus,
+        style: Nf.ui(),
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: widget.address ? TextInputType.url : TextInputType.name,
+        inputFormatters: [LengthLimitingTextInputFormatter(widget.maxLength)],
+        onSubmitted: widget.onSubmitted,
+        decoration: InputDecoration.collapsed(
+          hintText: widget.hint,
+          hintStyle: Nf.ui(color: Nf.faint),
+        ),
       ),
     ),
   );

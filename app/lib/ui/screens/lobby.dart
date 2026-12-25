@@ -1,7 +1,11 @@
-// The co-op lobby: the team and their heroes, one's own hero, and the start,
-// which waits until every guest is ready.
+// The co-op lobby: how others get in (the host's code or address, to copy),
+// the team and their heroes, one's own hero, and the start, which waits until
+// every guest is ready.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 import '../../net/room.dart';
@@ -58,42 +62,19 @@ class LobbyScreen extends StatelessWidget {
     );
     final alone = members.length < 2;
     final hint = Nf.ui(size: Nf.fsSm, color: Nf.muted, height: 1.35);
-    final Widget status;
     final waiting = switch (room) { final HostRoom r => r.notReady, _ => const <Member>[] };
-    if (!room.isHost) {
-      final others = members.skip(1).where((m) => !m.ready).length;
-      final text = !room.me.ready ? 'Press Ready when you are set.' : (others > 0 ? 'Waiting for the others to be ready...' : 'Waiting for ${members[0].name} to begin...');
-      status = Text(room.me.ready || note == null ? text : '$note $text', textAlign: TextAlign.center, style: hint);
+    final String next; // what the start waits for
+    if (room.isHost) {
+      next = alone
+          ? 'Waiting for others to join. You can start when everyone is ready.'
+          : (waiting.isEmpty ? 'Everyone is ready.' : 'Waiting for ${waiting.map((m) => m.name).join(', ')} to be ready.');
+    } else if (!room.me.ready) {
+      next = '${note == null ? '' : '$note '}Choose your hero, then press Ready.';
     } else {
-      final at = room.addresses, code = room.code;
-      status = Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: alone
-                  ? 'Waiting for others to join. '
-                  : (waiting.isEmpty ? 'Everyone is ready. ' : 'Waiting for ${waiting.map((m) => m.name).join(', ')} to be ready. '),
-            ),
-            if (code != null) ...[
-              const TextSpan(text: 'Room code: '),
-              TextSpan(
-                text: code,
-                style: Nf.ui(size: Nf.fsLg, weight: FontWeight.w800, color: Nf.emberHot).copyWith(letterSpacing: 3),
-              ),
-            ] else if (at.isNotEmpty) ...[
-              const TextSpan(text: 'Your address: '),
-              TextSpan(
-                text: at.take(2).join('  or  '),
-                style: const TextStyle(color: Nf.text, fontWeight: FontWeight.w700),
-              ),
-            ] else
-              const TextSpan(text: 'You are not connected to a network.'),
-          ],
-        ),
-        textAlign: TextAlign.center,
-        style: hint,
-      );
+      next = members.skip(1).any((m) => !m.ready) ? 'Waiting for the others to be ready...' : 'Waiting for ${members[0].name} to begin...';
     }
+    final status = Text(next, textAlign: TextAlign.center, style: hint.copyWith(color: Nf.text));
+    final invite = room.isHost ? SizedBox(width: w, child: _Invite(code: room.code, addresses: room.addresses)) : null;
     final size = compact ? BtnSize.sm : BtnSize.md;
     final leave = NfButton('Leave', size: size, onPressed: onLeave);
     final minWidth = compact ? null : 170.0;
@@ -116,8 +97,9 @@ class LobbyScreen extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(width: w, child: team),
           status,
+          ?invite,
+          SizedBox(width: w, child: team),
           SizedBox(width: w, child: roster),
         ],
       );
@@ -126,12 +108,98 @@ class LobbyScreen extends StatelessWidget {
       gap: Nf.s4,
       children: [
         const ScreenTitle('Lobby'),
+        ?invite,
         SizedBox(width: w, child: team),
-        status,
         const NfLabel('Choose your hero'),
         SizedBox(width: w, child: roster),
+        status,
         Wrap(spacing: Nf.s4, runSpacing: Nf.s3, alignment: WrapAlignment.center, children: [leave, start]),
       ],
+    );
+  }
+}
+
+/// How friends get in: the room code, or on the local network the address, and
+/// a button that copies it.
+class _Invite extends StatefulWidget {
+  final String? code;
+  final List<String> addresses;
+  const _Invite({required this.code, required this.addresses});
+
+  @override
+  State<_Invite> createState() => _InviteState();
+}
+
+class _InviteState extends State<_Invite> {
+  Timer? _copied;
+
+  @override
+  void dispose() {
+    _copied?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {
+      return; // a browser may refuse; the code is there to read
+    }
+    if (!mounted) return;
+    _copied?.cancel();
+    setState(() => _copied = Timer(const Duration(seconds: 2), () => setState(() => _copied = null)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = Nf.compact(context);
+    final code = widget.code, at = widget.addresses;
+    final hint = Nf.ui(size: Nf.fsSm, color: Nf.muted, height: 1.3);
+    final secret = code ?? at.firstOrNull;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!compact) const NfLabel('Invite your friends', color: Nf.text),
+        Text(
+          code != null
+              ? 'Send them this room code. They type it in under Co-op, Join a game.'
+              : (at.isEmpty ? 'You are not connected to a network.' : 'On the same network they find you under Co-op, Join a game. If not, they type in ${at.length > 1 ? 'this address or ${at[1]}' : 'this address'}.'),
+          style: hint,
+        ),
+      ],
+    );
+    final share = secret == null
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SelectableText(
+                  secret,
+                  maxLines: 1,
+                  style: Nf.ui(size: code != null ? Nf.fsXl : Nf.fsLg, weight: FontWeight.w800, color: Nf.emberHot, spacing: code != null ? 4 : 0.5),
+                ),
+              ),
+              const SizedBox(width: Nf.s3),
+              NfButton(_copied != null ? 'Copied' : 'Copy', size: BtnSize.sm, minWidth: 88, onPressed: () => _copy(secret)),
+            ],
+          );
+    return Panel(
+      padding: EdgeInsets.symmetric(horizontal: compact ? Nf.s3 : Nf.s4, vertical: compact ? Nf.s1 : Nf.s3),
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= 480 || share == null
+            ? Row(
+                children: [
+                  Expanded(child: words),
+                  if (share != null) ...[const SizedBox(width: Nf.s4), share],
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [words, const SizedBox(height: Nf.s2), share],
+              ),
+      ),
     );
   }
 }
@@ -151,7 +219,7 @@ class _Slot extends StatelessWidget {
         height: compact ? 60 : 160,
         alignment: Alignment.center,
         decoration: ShapeDecoration(color: Nf.well, shape: Nf.chamfer(Nf.rMd, color: Nf.lineFaint)),
-        child: Text('Free', style: Nf.display(size: 16, weight: FontWeight.w500, color: Nf.faint)),
+        child: Text('Free seat', style: Nf.display(size: 16, weight: FontWeight.w500, color: Nf.faint)),
       );
     }
     final c = characterDefs[m.charId]!;

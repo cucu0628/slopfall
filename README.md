@@ -92,8 +92,8 @@ app/                      Flutter client – game/ loop and input, net/ co-op, r
 ## Co-op
 Up to four players, in the browser, on Linux, Windows and Android. The game runs on the host player's device.
 
-- **Online:** **Co-op → Host online** gives a room code; the others type it in under **Co-op**. Browser and installed versions can play together.
-- **On the same network** (not in the browser): **Co-op → Host on this network**. The others see the lobby under **Co-op**, or type in the address it shows. No internet is needed. If nobody can connect, allow the game through the host's firewall (TCP and UDP port 47630, UDP 47631). Guest Wi-Fi networks often keep devices apart.
+- **Online:** **Co-op → Create online** gives a room code to copy; the others type it in under **Co-op → Join a game**. Browser and installed versions can play together.
+- **On the same network** (not in the browser): **Co-op → Create on this network**. The others see the lobby under **Co-op → Join a game**, or type in the address it shows. No internet is needed. If nobody can connect, allow the game through the host's firewall (TCP and UDP port 47630, UDP 47631). Guest Wi-Fi networks often keep devices apart.
 
 Everyone needs the same version of the game. A host who plays in a browser has to keep the tab in front, because browsers slow down hidden ones.
 

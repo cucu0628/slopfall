@@ -62,10 +62,10 @@ void main() {
       await shot(tester, 'coop_${tag}_entrance');
 
       // join someone who then leaves
-      await tester.ensureVisible(find.text('Join').at(1));
-      await tester.tap(find.text('Join').at(1));
+      await tester.ensureVisible(find.text('Join').last);
+      await tester.tap(find.text('Join').last);
       await frames(tester);
-      expect(find.textContaining('Press Ready'), findsOneWidget);
+      expect(find.textContaining('press Ready'), findsOneWidget);
       await tester.ensureVisible(find.text('Ready'));
       await tester.tap(find.text('Ready'));
       await frames(tester);
@@ -85,11 +85,25 @@ void main() {
       expect(find.text('The host is gone.'), findsOneWidget);
 
       // host; two others join
-      await tester.ensureVisible(find.text('Host online'));
-      await tester.tap(find.text('Host online'));
+      await tester.ensureVisible(find.text('Create online'));
+      await tester.tap(find.text('Create online'));
       await frames(tester);
       expect(find.textContaining('Waiting for others'), findsOneWidget);
-      expect(find.textContaining('K7MPX', findRichText: true), findsOneWidget);
+      expect(find.text('K7MPX'), findsOneWidget);
+      await shot(tester, 'coop_${tag}_alone');
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      await tester.ensureVisible(find.text('Copy'));
+      await tester.tap(find.text('Copy'));
+      await frames(tester, 5);
+      expect(copied, 'K7MPX');
+      expect(find.text('Copied'), findsOneWidget);
+      await frames(tester, 140);
+      expect(find.text('Copy'), findsOneWidget);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
       CoopRun? theirs;
       final guests = [
         for (final (name, hero) in const [('Bence', 'knight'), ('Csilla', 'ranger')]) await GuestRoom.join(online, 'K7MPX', name: name, charId: hero),
@@ -99,7 +113,7 @@ void main() {
       expect(find.text('Csilla'), findsOneWidget);
       guests[0].setReady(true);
       await frames(tester);
-      expect(find.textContaining('Waiting for Csilla to be ready', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Waiting for Csilla to be ready'), findsOneWidget);
       await tester.ensureVisible(find.text('Start'));
       await tester.tap(find.text('Start'));
       await frames(tester);
@@ -187,16 +201,51 @@ void main() {
       await tester.ensureVisible(find.text('Leave'));
       await tester.tap(find.text('Leave'));
       await frames(tester);
+      // a wrong code is told on the spot, and the screen stays usable
+      await tester.enterText(find.byType(TextField).last, 'K7MP');
+      await frames(tester, 5);
+      await tester.ensureVisible(find.text('Join').first);
+      await tester.tap(find.text('Join').first);
+      await frames(tester);
+      expect(find.text('Nobody answers at K7MP.'), findsOneWidget);
+      await shot(tester, 'coop_${tag}_wrong');
       final friend = await HostRoom.open(online, name: 'Dani', charId: 'mage');
       await tester.enterText(find.byType(TextField).last, ' k7m-px');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await frames(tester);
-      expect(find.textContaining('Press Ready'), findsOneWidget);
+      expect(find.textContaining('press Ready'), findsOneWidget);
       await friend.leave();
       await tester.pumpWidget(const SizedBox());
       await frames(tester, 5);
     });
   }
+
+  testWidgets('without the relay: the lobby shows the address to pass on', (tester) async {
+    await tester.runAsync(loadFonts);
+    await tester.runAsync(warmUpIconGlyphs);
+    SharedPreferences.setMockInitialValues({});
+    final storage = (await tester.runAsync(RunStorage.open))!;
+    await tester.binding.setSurfaceSize(const Size(740, 360));
+    tester.view.physicalSize = const Size(740, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: NightfallApp(patches: const [], storage: storage, settings: Settings(storage.store), audio: false, network: FakeNetwork(), online: FakeNetwork(available: false)),
+    ));
+    await frames(tester);
+    await tester.tap(find.text('Co-op'));
+    await frames(tester);
+    expect(find.text('Create online'), findsNothing);
+    expect(find.textContaining('room code'), findsNothing);
+    await shot(tester, 'coop_lan_entrance');
+    await tester.tap(find.text('Create on this network'));
+    await frames(tester);
+    expect(find.text('10.0.0.1'), findsOneWidget);
+    await shot(tester, 'coop_lan_alone');
+    await tester.pumpWidget(const SizedBox());
+    await frames(tester, 5);
+  });
 
   testWidgets('in a browser: online only, and what the player sees when the connection goes', (tester) async {
     await tester.runAsync(loadFonts);
@@ -215,10 +264,11 @@ void main() {
     await frames(tester);
     await tester.tap(find.text('Co-op'));
     await frames(tester);
-    expect(find.text('Host on this network'), findsNothing);
+    expect(find.text('Create on this network'), findsNothing);
     expect(find.textContaining('address'), findsNothing);
     await shot(tester, 'coop_web_entrance');
-    await tester.tap(find.text('Host online'));
+    expect(find.textContaining('Games on your network'), findsNothing);
+    await tester.tap(find.text('Create online'));
     await frames(tester);
     final guest = await GuestRoom.join(online, 'K7MPX', name: 'Bence', charId: 'knight')..setReady(true);
     await frames(tester);
