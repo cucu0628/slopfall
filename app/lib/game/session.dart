@@ -242,6 +242,7 @@ class Session {
   void _runTicks(double real, CoopRun run) {
     final link = run.link;
     if (link.leads) _decisionT += real;
+    link.elapsed(real);
     // a guest that has fallen behind plays a little faster, or much faster
     // after a longer break, until it is back with the others
     _cushion = math.max(2, _cushion - real * 0.1);

@@ -588,9 +588,19 @@ WStats baseWeaponStats(WeaponDef def, int level, [String evo = '']) {
   return s;
 }
 
+final Expando<(int, String, WStats)> _cachedBaseStats = Expando();
+
+WStats _cachedBase(WeaponInst w) {
+  final c = _cachedBaseStats[w];
+  if (c != null && c.$1 == w.level && c.$2 == w.evo) return c.$3;
+  final b = baseWeaponStats(weaponDefs[w.id]!, w.level, w.evo);
+  _cachedBaseStats[w] = (w.level, w.evo, b);
+  return b;
+}
+
 /// Weapon stats with player modifiers applied.
 WStats weaponStats(Player p, WeaponInst w) {
-  final s = baseWeaponStats(weaponDefs[w.id]!, w.level, w.evo);
+  final s = _cachedBase(w).copy();
   s.cd = math.max(0.05, s.cd * p.stats.cooldown);
   s.amount += p.stats.amount;
   s.area *= p.stats.area;

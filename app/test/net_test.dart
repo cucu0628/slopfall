@@ -2,6 +2,7 @@
 // step over a fake network and over real sockets on this machine.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -14,6 +15,7 @@ import 'package:nightfall/net/lan_native.dart';
 import 'package:nightfall/net/lockstep.dart';
 import 'package:nightfall/net/protocol.dart';
 import 'package:nightfall/net/room.dart';
+import 'package:nightfall/net/squeeze.dart';
 import 'package:nightfall/net/transport.dart';
 import 'package:nightfall/render/renderer.dart';
 import 'package:nightfall_sim/nightfall_sim.dart';
@@ -242,6 +244,86 @@ void main() {
         await settle();
       }
       expect(sessions[0].state.tick - sessions[2].state.tick, lessThan(35));
+    });
+
+    /// A guest whose computer only manages [perFrame] ticks a frame, [behind]
+    /// ticks late; the state takes [travel] frames. Returns the frames until it
+    /// is back in step, and how often it asked for the state.
+    Future<(int, int)> comeBack({required int behind, required int perFrame, int travel = 5}) async {
+      final host = createGame(1, const [PlayerSetup('a', 'mage'), PlayerSetup('b', 'mage')], godMode: true);
+      var guest = createGame(1, const [PlayerSetup('a', 'mage'), PlayerSetup('b', 'mage')], godMode: true);
+      late final HostLockstep lead;
+      late final GuestLockstep link;
+      final wire = <(int, Object)>[]; // in order, like a socket
+      var frame = 0, asked = 0, arrives = 0;
+      lead = HostLockstep(const ['a', 'b'], {
+        1: (m) {
+          arrives = max(arrives, frame + ((m as Uint8List)[0] == kindState ? travel : 0));
+          wire.add((arrives, m));
+        },
+      });
+      link = GuestLockstep(const ['a', 'b'], 'b', (_) {
+        asked++;
+        lead.onLost(1);
+      });
+      void hostTick() {
+        final t = lead.next(host)! as TickStep;
+        step(host, t.inputs);
+        lead.ran(host);
+      }
+
+      for (var i = 0; i < behind; i++) {
+        hostTick();
+      }
+      for (; frame < 6000; frame++) {
+        hostTick();
+        while (wire.isNotEmpty && wire.first.$1 <= frame) {
+          link.onBytes(wire.removeAt(0).$2 as Uint8List);
+        }
+        link.elapsed(_frame);
+        for (var n = 0; n < perFrame; n++) {
+          switch (link.next(guest)) {
+            case StateStep(:final state):
+              guest = state;
+            case TickStep(:final inputs):
+              step(guest, inputs);
+              link.ran(guest);
+            case null:
+          }
+        }
+        if (host.tick == guest.tick) {
+          expect(stateDigest(guest), stateDigest(host));
+          return (frame, asked);
+        }
+      }
+      return (frame, asked);
+    }
+
+    test('a slow guest that is far behind goes on from the host\'s state', () async {
+      final (frames, asked) = await comeBack(behind: 600, perFrame: 2);
+      expect(asked, 1);
+      expect(frames, lessThan(90)); // running it all takes 600
+    });
+
+    test('a fast guest runs what it has missed', () async {
+      final (frames, asked) = await comeBack(behind: 600, perFrame: 12);
+      expect(asked, 0);
+      expect(frames, lessThan(70));
+    });
+
+    test('a slow connection is not asked for the state over and over', () async {
+      final (frames, asked) = await comeBack(behind: 1200, perFrame: 2, travel: 240);
+      expect(asked, 1);
+      expect(frames, lessThan(700)); // running it all takes 1200
+    });
+
+    test('the state survives its trip', () async {
+      final s = createGame(3, const [PlayerSetup('a', 'mage')]);
+      final m = encodeState(77, await squeeze(jsonEncode(s.toJson())));
+      final (tick, small) = decodeState(m)!;
+      expect(tick, 77);
+      expect(jsonDecode(await unsqueeze(small)), jsonDecode(jsonEncode(s.toJson())));
+      expect(decodeState(Uint8List.fromList([kindState, 0, 0])), isNull);
     });
 
     test('the others go on when someone leaves', () async {

@@ -120,13 +120,11 @@ void drawHud(Ctx2D ctx, Renderer r, GameState s, Player me, Player view, Effects
   }
   ctx.fillStyle = outline;
   if (xw > 0) ctx.fillRect(xw - 1, 0, 2, xpH);
-  ctx.beginPath();
   for (var i = 1; i < 10; i++) {
     final y = xpH * (i == 5 ? 0.2 : 0.5);
-    ctx.rect((w0 * i / 10).roundToDouble() - 0.5, y, 1.5, xpH - y);
+    ctx.fillRect((w0 * i / 10).roundToDouble() - 0.5, y, 1.5, xpH - y);
   }
-  ctx.rect(0, xpH, w0, 3);
-  ctx.fill();
+  ctx.fillRect(0, xpH, w0, 3);
 
   // health, flowing out of the hero's portrait
   final c = characterDefs[me.charId]!;

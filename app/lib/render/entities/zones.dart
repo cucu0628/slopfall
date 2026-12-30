@@ -111,21 +111,25 @@ void drawZone(Ctx2D ctx, Zone z, double t) {
       }
     case 'bolt':
       if (z.pts.length < 4) return;
+      ctx.save();
+      ctx.lineCap = 'round';
       for (final (w, c) in [(7.0, withAlpha('#fff36b', 0.35 * k)), (2.5, withAlpha('#ffffff', k))]) {
         ctx.strokeStyle = c;
         ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.moveTo(z.pts[0], z.pts[1]);
+        var ax = z.pts[0], ay = z.pts[1];
         for (var i = 2; i < z.pts.length; i += 2) {
           final x0 = z.pts[i - 2], y0 = z.pts[i - 1], x1 = z.pts[i], y1 = z.pts[i + 1];
           for (var j = 1; j <= 4; j++) {
             final f = j / 4;
             final jit = j == 4 ? 0 : (rnd() - 0.5) * 18;
-            ctx.lineTo(x0 + (x1 - x0) * f + jit, y0 + (y1 - y0) * f + jit);
+            final bx = x0 + (x1 - x0) * f + jit, by = y0 + (y1 - y0) * f + jit;
+            ctx.drawLine(ax, ay, bx, by);
+            ax = bx;
+            ay = by;
           }
         }
-        ctx.stroke();
       }
+      ctx.restore();
     case 'hallow':
       _hallow(ctx, z, t);
     case 'smite':

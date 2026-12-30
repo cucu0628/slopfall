@@ -20,45 +20,74 @@ Offset glyphInkOffset(String glyph) => _offsets[glyph] ?? Offset.zero;
 TextStyle glyphStyle(double size, Color color) =>
     TextStyle(fontFamily: uiFont, fontFamilyFallback: iconFallback, fontSize: size, color: color, height: 1);
 
-Future<Offset> _measure(String glyph) async {
-  final tp = TextPainter(text: TextSpan(text: glyph, style: glyphStyle(_ref, const Color(0xffffffff))), textDirection: TextDirection.ltr)..layout();
-  const box = _ref * 2;
+/// Measures every uncached glyph in one offscreen atlas so startup only does a
+/// single GPU readback instead of one per symbol.
+Future<void> _measureAll(List<String> glyphs) async {
+  const cell = _ref ~/ 1 * 2;
+  const cols = 8;
+  final rows = (glyphs.length + cols - 1) ~/ cols;
+  final atlasW = cols * cell, atlasH = rows * cell;
   final rec = ui.PictureRecorder();
-  final origin = Offset((box - tp.width) / 2, (box - tp.height) / 2);
-  tp.paint(Canvas(rec), origin);
-  final img = await rec.endRecording().toImage(box.toInt(), box.toInt());
-  final data = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List();
+  final canvas = Canvas(rec);
+  final style = glyphStyle(_ref, const Color(0xffffffff));
+  for (var i = 0; i < glyphs.length; i++) {
+    final tp = TextPainter(text: TextSpan(text: glyphs[i], style: style), textDirection: TextDirection.ltr)..layout();
+    final ox = (i % cols) * cell.toDouble(), oy = (i ~/ cols) * cell.toDouble();
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTWH(ox, oy, cell.toDouble(), cell.toDouble()));
+    tp.paint(canvas, Offset(ox + (cell - tp.width) / 2, oy + (cell - tp.height) / 2));
+    canvas.restore();
+    tp.dispose();
+  }
+  final img = await rec.endRecording().toImage(atlasW, atlasH);
+  final byteData = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
   img.dispose();
-  const w = box ~/ 1;
-  var x0 = w, y0 = w, x1 = -1, y1 = -1;
-  for (var y = 0; y < w; y++) {
-    for (var x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4 + 3] < 40) continue;
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
+  if (byteData == null) {
+    for (final g in glyphs) {
+      _offsets[g] = Offset.zero;
+    }
+    return;
+  }
+  final data = byteData.buffer.asUint8List();
+  for (var i = 0; i < glyphs.length; i++) {
+    final bx = (i % cols) * cell, by = (i ~/ cols) * cell;
+    var x0 = cell, y0 = cell, x1 = -1, y1 = -1;
+    for (var y = 0; y < cell; y++) {
+      final rowOff = (by + y) * atlasW + bx;
+      for (var x = 0; x < cell; x++) {
+        if (data[(rowOff + x) * 4 + 3] < 40) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) {
+      _offsets[glyphs[i]] = Offset.zero;
+    } else {
+      final ink = Offset((x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2);
+      _offsets[glyphs[i]] = (const Offset(cell / 2, cell / 2) - ink) / _ref;
     }
   }
-  if (x1 < 0) return Offset.zero;
-  // where the line box centre is vs. where the ink centre is
-  final ink = Offset((x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2);
-  return (const Offset(box / 2, box / 2) - ink) / _ref;
 }
 
 /// Measures every symbol the UI shows (call once at startup; safe to repeat).
 Future<void> warmUpIconGlyphs() async {
-  final glyphs = {
-    for (final d in weaponDefs.values) d.icon,
-    for (final d in perkDefs.values) d.icon,
-    for (final d in bonusDefs.values) d.icon,
-    '★', '✚', '🔒',
-  };
-  for (final g in glyphs) {
-    if (_offsets.containsKey(g)) continue;
-    try {
-      _offsets[g] = await _measure(g);
-    } catch (_) {
+  final todo = [
+    for (final g in {
+      for (final d in weaponDefs.values) d.icon,
+      for (final d in perkDefs.values) d.icon,
+      for (final d in bonusDefs.values) d.icon,
+      '★', '✚', '🔒',
+    })
+      if (!_offsets.containsKey(g)) g,
+  ];
+  if (todo.isEmpty) return;
+  try {
+    await _measureAll(todo);
+  } catch (_) {
+    for (final g in todo) {
       _offsets[g] = Offset.zero;
     }
   }

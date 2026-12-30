@@ -587,6 +587,10 @@ class Ctx2D {
 
   void clip() => canvas.clipPath(_path);
 
+  /// Draws a single line segment directly (stays off Skia's CPU path renderer).
+  void drawLine(num x0, num y0, num x1, num y1) =>
+      canvas.drawLine(Offset(x0.toDouble(), y0.toDouble()), Offset(x1.toDouble(), y1.toDouble()), _strokePaint());
+
   void fillRect(num x, num y, num w, num h) =>
       canvas.drawRect(Rect.fromPoints(Offset(x.toDouble(), y.toDouble()), Offset((x + w).toDouble(), (y + h).toDouble())), _fillPaint());
 

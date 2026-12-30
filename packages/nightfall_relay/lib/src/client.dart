@@ -19,8 +19,8 @@ class RelayTimes {
   /// Until a new connection has to be ready.
   final Duration connect;
 
-  /// The relay speaks every two seconds: after this much silence the
-  /// connection is dead.
+  /// The relay speaks every second: after this much silence the connection is
+  /// dead.
   final Duration silence;
 
   /// Give up coming back after this long.
@@ -30,7 +30,7 @@ class RelayTimes {
   final Duration retry;
   const RelayTimes({
     this.connect = const Duration(seconds: 8),
-    this.silence = const Duration(seconds: 8),
+    this.silence = const Duration(seconds: 4),
     this.giveUp = const Duration(seconds: 30),
     this.retry = const Duration(seconds: 1),
   });
@@ -53,7 +53,8 @@ class RelayConnection {
   String? code;
 
   RelayConnection._(this._uri, this._times) {
-    _watch = Timer.periodic(_times.silence ~/ 4, (_) {
+    final checkEvery = _times.silence ~/ 8;
+    _watch = Timer.periodic(checkEvery > const Duration(milliseconds: 50) ? checkEvery : const Duration(milliseconds: 50), (_) {
       if (_leg.up && _heard.elapsed > _times.silence) _lost(_socket);
     });
   }

@@ -5,6 +5,7 @@
 //   tick    [2][n][n commands][n numbers u16][m][m slots that left]
 //                                                        host -> guests
 //   digest  [3][tick u32][digest u32]                    host -> guests
+//   state   [4][tick u32][the state as JSON, squeezed]   host -> a guest that asked
 //
 // A slot is a player's index in the run. A guest numbers its commands; a tick
 // tells for each slot the last one that has gone into the run.
@@ -15,7 +16,7 @@ import 'dart:typed_data';
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 /// Bump when a message changes.
-const int protocolVersion = 3;
+const int protocolVersion = 4;
 
 /// Everyone must run the same rules: releases set it to the version of the
 /// simulation (`--dart-define=BUILD=...`).
@@ -24,6 +25,7 @@ const String buildId = String.fromEnvironment('BUILD', defaultValue: 'dev');
 const int kindInput = 1;
 const int kindTick = 2;
 const int kindDigest = 3;
+const int kindState = 4;
 
 const int _cmdBytes = 8;
 
@@ -116,6 +118,19 @@ Uint8List encodeDigest(int tick, int digest) => (ByteData(9)
   if (m.length != 9 || m[0] != kindDigest) return null;
   final b = ByteData.sublistView(m);
   return (b.getUint32(1), b.getUint32(5));
+}
+
+Uint8List encodeState(int tick, Uint8List squeezed) {
+  final m = Uint8List(5 + squeezed.length)..setRange(5, 5 + squeezed.length, squeezed);
+  ByteData.sublistView(m)
+    ..setUint8(0, kindState)
+    ..setUint32(1, tick);
+  return m;
+}
+
+(int, Uint8List)? decodeState(Uint8List m) {
+  if (m.length < 6 || m[0] != kindState) return null;
+  return (ByteData.sublistView(m).getUint32(1), Uint8List.sublistView(m, 5));
 }
 
 /// A lobby message, or null for anything else.

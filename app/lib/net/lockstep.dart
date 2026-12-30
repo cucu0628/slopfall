@@ -5,8 +5,10 @@
 // not hold up the others: it falls behind and catches up.
 //
 // Now and then the host sends a digest of its state. A guest that got another
-// result asks for the whole state and goes on from there.
+// result asks for the whole state and goes on from there. So does one that has
+// fallen so far behind that running every missed tick would take too long.
 
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -14,6 +16,7 @@ import 'dart:typed_data';
 import 'package:nightfall_sim/nightfall_sim.dart';
 
 import 'protocol.dart';
+import 'squeeze.dart';
 
 /// The next thing a session has to do.
 sealed class NetStep {
@@ -59,6 +62,9 @@ abstract class Lockstep {
   /// The local player's command.
   void sendInput(InputCmd c);
 
+  /// [real] seconds have passed for a session that runs what has arrived.
+  void elapsed(double real) {}
+
   /// The next step for a session that stands at [s]; null = not here yet.
   NetStep? next(GameState s);
 
@@ -98,14 +104,31 @@ class _Debt {
 
 /// Commands of one guest on their way into the run.
 class _Seat {
-  final void Function(Object message) send;
+  final void Function(Object message) _send;
   final Queue<(int, InputCmd)> queue = Queue();
   final _Debt _debt = _Debt();
   int number = 0; // of the last command taken
   InputCmd last = InputCmd();
   int silence = 0; // ticks without a new command
   int sentStateAt = -1 << 30;
-  _Seat(this.send);
+  List<Object>? _held; // what has to wait for a state on its way out
+  _Seat(this._send);
+
+  void send(Object m) => _held == null ? _send(m) : _held!.add(m);
+
+  /// Sends the state of [tick]. Browsers take a moment to squeeze it: what
+  /// comes after it must also arrive after it.
+  void sendState(int tick, String state) {
+    if (_held != null) return;
+    final small = squeeze(state);
+    if (small is Uint8List) return _send(encodeState(tick, small));
+    _held = [];
+    unawaited(small.then((b) => _send(encodeState(tick, b)), onError: (_) {}).whenComplete(() {
+      final held = _held!;
+      _held = null;
+      held.forEach(_send);
+    }));
+  }
 
   /// Commands kept to even out the network; more only adds delay.
   static const _maxQueue = 3;
@@ -196,7 +219,7 @@ class HostLockstep extends Lockstep {
     final seat = _seats[slot], s = _state;
     if (seat == null || s == null || (_ticks - seat.sentStateAt < 60 && !_over)) return;
     seat.sentStateAt = _ticks;
-    seat.send(jsonEncode({'t': 'state', 'tick': _ticks, 'state': s.toJson()}));
+    seat.sendState(_ticks, jsonEncode(s.toJson()));
   }
 
   void drop(int slot) {
@@ -216,6 +239,19 @@ class GuestLockstep extends Lockstep {
   int _ticks = 0;
   bool _lost = false; // asked for the state, not here yet
   int _askedAt = 0;
+  bool _unpacking = false; // a state is here, waiting for async decompression
+  int _unpackSeq = 0;
+  int _stale = 0; // messages at the front of _in that came before the latest state
+
+  // seconds since a look at how fast the backlog goes down, and what it was then
+  double _watched = 0;
+  int _before = 0;
+  double _sinceAsked = _askEvery;
+
+  /// Ticks behind that are never worth a jump, the seconds to sample catch-up
+  /// speed, the seconds replay may take before jumping, and the cooldown
+  /// between requests so a slow link never loops.
+  static const _far = 120, _watchFor = 0.3, _tooLong = 3, _askEvery = 15.0;
 
   /// How often this machine had to be put right.
   int corrections = 0;
@@ -252,6 +288,9 @@ class GuestLockstep extends Lockstep {
     } else if (m[0] == kindDigest) {
       final d = decodeDigest(m);
       if (d != null) _in.add(d);
+    } else if (m[0] == kindState) {
+      final s = decodeState(m);
+      if (s != null) _onState(s.$1, s.$2);
     }
   }
 
@@ -265,17 +304,68 @@ class GuestLockstep extends Lockstep {
     }
   }
 
-  void onState(Map<String, Object?> m) {
-    try {
-      _in.add((m['tick'] as int, GameState.fromJson(m['state'])));
-    } catch (_) {
-      _lost = false; // unreadable: the next digest asks again
+  /// The state holds everything that was sent before it: no need to run that.
+  void _onState(int tick, Uint8List squeezed) {
+    final seq = ++_unpackSeq;
+    _stale = _in.length;
+
+    void read(String text) {
+      if (seq != _unpackSeq) return;
+      final fresh = GameState.fromJson(jsonDecode(text));
+      while (_stale > 0 && _in.isNotEmpty) {
+        final old = _in.removeFirst();
+        _stale--;
+        if (old is! TickStep) continue;
+        _backlog--;
+        if (_slot < old.numbers.length) _take(old.numbers[_slot]);
+      }
+      _stale = 0;
+      _in.addFirst((tick, fresh));
     }
+
+    void unreadable(Object _) {
+      if (seq != _unpackSeq) return;
+      _stale = 0;
+      _lost = false; // the next digest asks again
+    }
+
+    try {
+      final text = unsqueeze(squeezed);
+      if (text is String) return read(text);
+      _unpacking = true;
+      unawaited(text.then(read).catchError(unreadable).whenComplete(() {
+        if (seq == _unpackSeq) _unpacking = false;
+      }));
+    } catch (e) {
+      unreadable(e);
+    }
+  }
+
+  void _ask() {
+    _lost = true;
+    _askedAt = _ticks;
+    _sinceAsked = 0;
+    _send(jsonEncode({'t': 'lost'}));
+  }
+
+  @override
+  void elapsed(double real) {
+    _sinceAsked += real;
+    if (_backlog < _far) {
+      _watched = 0;
+      return;
+    }
+    if (_watched == 0) _before = _backlog;
+    _watched += real;
+    if (_watched < _watchFor) return;
+    final perSecond = (_before - _backlog) / _watched;
+    _watched = 0;
+    if (!_lost && _sinceAsked >= _askEvery && _backlog > perSecond * _tooLong) _ask();
   }
 
   @override
   NetStep? next(GameState s) {
-    while (_in.isNotEmpty) {
+    while (!_unpacking && _in.isNotEmpty) {
       switch (_in.removeFirst()) {
         case final TickStep t:
           _backlog--;
@@ -290,9 +380,7 @@ class GuestLockstep extends Lockstep {
         case (final int tick, final int digest):
           // the host answers once a second at most: what it let pass is asked again
           if ((_lost && _ticks - _askedAt < 120) || (tick == _ticks && digest == stateDigest(s))) continue;
-          _lost = true;
-          _askedAt = _ticks;
-          _send(jsonEncode({'t': 'lost'}));
+          _ask();
       }
     }
     return null;

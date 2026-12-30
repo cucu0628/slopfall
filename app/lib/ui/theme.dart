@@ -14,11 +14,11 @@
 // flares once. Screens are not slid in but lit out of the dark, and put out
 // when they leave. Flames are the only thing that moves on its own.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 
 import '../render/canvas2d.dart' show displayFont, textFallback, textFont;
 
@@ -1085,11 +1085,11 @@ class FlameMark extends StatefulWidget {
   State<FlameMark> createState() => _FlameMarkState();
 }
 
-class _FlameMarkState extends State<FlameMark> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker((d) => _t.value = _phase + d.inMicroseconds / 1e6);
-  final _t = ValueNotifier<double>(0);
+class _FlameMarkState extends State<FlameMark> {
+  static const _fps = 15;
   // flames side by side don't flicker in step
-  late final double _phase = (identityHashCode(this) % 997) / 97;
+  late final _t = ValueNotifier<double>((identityHashCode(this) % 997) / 97);
+  Timer? _timer;
   bool _still = false;
 
   @override
@@ -1107,16 +1107,17 @@ class _FlameMarkState extends State<FlameMark> with SingleTickerProviderStateMix
 
   void _sync() {
     final run = widget.heat > 0 && !_still && !(widget.ambient && Nf.lite);
-    if (run && !_ticker.isActive) {
-      _ticker.start();
-    } else if (!run && _ticker.isActive) {
-      _ticker.stop();
+    if (run) {
+      _timer ??= Timer.periodic(const Duration(microseconds: 1000000 ~/ _fps), (_) => _t.value += 1 / _fps);
+    } else {
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _timer?.cancel();
     _t.dispose();
     super.dispose();
   }

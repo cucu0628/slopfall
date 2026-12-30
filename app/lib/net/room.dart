@@ -311,8 +311,6 @@ class GuestRoom extends Room {
       case {'t': 'end'}:
         _run = null;
         onEnd?.call();
-      case {'t': 'state'} && final state:
-        _run?.onState(state);
     }
   }
 

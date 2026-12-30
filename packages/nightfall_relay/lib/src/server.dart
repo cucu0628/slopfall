@@ -66,7 +66,7 @@ class Relay {
 
   Relay._(this._server, this._origins, this.limits, this._log) {
     _server.listen(_onRequest, onError: (_) {});
-    _beat = Timer.periodic(const Duration(seconds: 2), (_) {
+    _beat = Timer.periodic(const Duration(seconds: 1), (_) {
       for (final p in _peers.values) {
         p.leg.beat();
       }

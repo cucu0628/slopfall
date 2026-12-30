@@ -28,25 +28,16 @@ int imul(int a, int b) {
 /// JS `x >>> n` for 0 <= n < 32.
 int ushr(int x, int n) => (x & _mask32) >> n;
 
-/// JS `Math.hypot(x, y)`, using the same normalised Kahan summation as V8 so
-/// results match the TypeScript version bit for bit.
+/// JS `Math.hypot(x, y)`, bit-identical to V8's normalised Kahan summation
+/// (for 2 terms, the larger divided by itself is exactly 1 so compensation is 0).
 double hypot(double x, double y) {
   final ax = x.abs(), ay = y.abs();
   if (ax == double.infinity || ay == double.infinity) return double.infinity;
   if (ax.isNaN || ay.isNaN) return double.nan;
   final m = ax > ay ? ax : ay;
   if (m == 0) return 0;
-  var sum = 0.0, comp = 0.0;
-  final nx = ax / m;
-  var summand = nx * nx - comp;
-  var pre = sum + summand;
-  comp = (pre - sum) - summand;
-  sum = pre;
-  final ny = ay / m;
-  summand = ny * ny - comp;
-  pre = sum + summand;
-  sum = pre;
-  return math.sqrt(sum) * m;
+  final q = (ax > ay ? ay : ax) / m;
+  return math.sqrt(1 + q * q) * m;
 }
 
 /// JS `Math.round` (halves round up, also for negative numbers).

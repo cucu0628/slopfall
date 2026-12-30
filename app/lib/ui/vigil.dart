@@ -9,6 +9,7 @@
 // movement shows every skipped step. All of it holds still with simple or
 // reduced motion, on phones, and while [Vigil.paused].
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -39,19 +40,34 @@ class _VigilState extends State<Vigil> with SingleTickerProviderStateMixin {
   final _drawn = ValueNotifier<double>(0.4), _smooth = ValueNotifier<double>(0.4);
   final _ruin = _RuinCache();
   double _base = 0.4; // where the clock stood when the ticker last started
+  Timer? _step; // 15 fps timer when no smooth snow is falling
   late final Ticker _ticker = createTicker((d) {
     final t = _base + d.inMicroseconds / 1e6;
-    if (widget.winter) _smooth.value = t;
+    _smooth.value = t;
     _drawn.value = (t * _fps).floorToDouble() / _fps;
   });
 
   void _sync() {
     final run = !widget.paused && !Nf.still(context) && !Nf.simple(context) && !Nf.lite;
-    if (run && !_ticker.isActive) {
-      _ticker.start();
-    } else if (!run && _ticker.isActive) {
-      _ticker.stop();
-      _base = _drawn.value;
+    final smooth = run && widget.winter;
+    if (smooth) {
+      _step?.cancel();
+      _step = null;
+      if (!_ticker.isActive) _ticker.start();
+    } else {
+      if (_ticker.isActive) {
+        _ticker.stop();
+        _base = _drawn.value;
+      }
+      if (run) {
+        _step ??= Timer.periodic(const Duration(microseconds: 1000000 ~/ _fps), (_) {
+          _base += 1 / _fps;
+          _drawn.value = _base;
+        });
+      } else {
+        _step?.cancel();
+        _step = null;
+      }
     }
   }
 
@@ -69,6 +85,7 @@ class _VigilState extends State<Vigil> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    _step?.cancel();
     _ticker.dispose();
     _drawn.dispose();
     _smooth.dispose();
